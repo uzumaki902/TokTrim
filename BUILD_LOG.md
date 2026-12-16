@@ -1,18 +1,9 @@
 # TokTrim Build Log
 
-## Day 1 (2026-12-16)
+## Day 1 — 2026-12-16
 
-- **Hours worked:** ~0.5h
-- **Shipped today:**
-  - Initialized Next.js App Router project (`next@16.5.2`) with TypeScript, Tailwind CSS, ESLint, `src/` directory, and `@/*` import alias.
-  - Installed runtime dependencies (`zod`, `nanoid`, `@upstash/redis`, `@upstash/ratelimit`, `resend`, `@supabase/supabase-js`) and dev dependencies (`vitest`, `vite-tsconfig-paths`, `@types/node@^22`).
-  - Added `vitest.config.ts` configured for the `node` environment matching `src/**/*.test.ts`, along with `pretypecheck`, `typecheck`, and `test` scripts in `package.json`.
-  - Created `.github/workflows/ci.yml` to run `npm ci`, `npm run lint`, `npm run typecheck`, and `npm test` on pushes and pull requests to `main`.
-  - Created `.env.example` with service placeholders and updated `.gitignore` so `.env.local` remains ignored while `.env.example` is tracked.
-  - Added `src/lib/` and `src/components/` structure placeholders and `src/lib/smoke.test.ts` (2 passing smoke tests).
-- **Learned:**
-  - `src/app/layout.tsx` uses Next.js 16's `LayoutProps<"/">` type helper from `.next/types/routes.d.ts`, so `pretypecheck` (`next typegen`) is needed before `tsc --noEmit` on clean CI checkouts.
-  - `vitest@5.1.2` requires `@types/node` `^22.0.0 || >=24.0.0`, whereas `create-next-app` defaults to `@types/node@^20`.
-  - `create-next-app`'s `.env*` ignore pattern catches `.env.example`, so adding `!.env.example` after `.env.local` in `.gitignore` is required to track the template.
-- **Stuck on:** None.
-- **Tomorrow:** Implement environment schema validation, core trimming utilities, and initial database/API setup.
+**Hours worked:** 5
+**Shipped today:** Initialized the TokTrim repository (`uzumaki902/TokTrim`), reviewed the full product specification and architecture constraints, gathered official pricing and benchmark documentation across six core LLM providers (OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, and Groq/Together), and conducted customer discovery conversations with AI engineers and founders (Abhi Jain, Trilochanprasad B Hilli, Manav Kulshrestha, and Mohammad Niyaz Hashmi) plus documented initial notes in `CUSTOMER_CONVERSATIONS.md`.
+**Learned:** High-spend builders ($1k–$20k/mo) already know about prompt caching and cheaper models, so generic "use a smaller model" advice falls flat unless backed by task-specific quality-tier reasoning (eval readiness), transparent token tracking, and honest "already efficient" feedback when savings are minimal. Meanwhile, crossing ~$1,000/month on thin margins is a real inflection point where teams seek committed discounts or self-hosting.
+**Stuck on:** Balancing seat-based enterprise AI users (such as Mohammad's team using enterprise Claude Code and GitHub Copilot) with metered API spenders; scheduled a Friday 8:00 PM IST team call with Mohammad to dig into metered pipeline usage and collaboration insights.
+**Tomorrow:** Implement `src/lib/pricing.ts` and `src/lib/tiers.ts` backed by verified official pricing pages (`PRICING_SOURCES.md`) and benchmark links (`MODEL_TIERS.md`), build the deterministic `src/lib/cost-engine.ts` without double-counting interacting levers, and write unit tests covering the cost engine.
