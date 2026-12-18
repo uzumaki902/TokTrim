@@ -1,0 +1,825 @@
+"use client";
+
+import {
+  forwardRef,
+  useCallback,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { useWorkloadPersistence } from "@/hooks/useWorkloadPersistence";
+import { calculateWorkloadReport } from "@/lib/cost-engine";
+import {
+  PROVIDERS,
+  type ProviderId,
+  getModelPricing,
+} from "@/lib/pricing";
+import {
+  QUALITY_REQUIREMENTS,
+  TASK_TYPES,
+  type QualityRequirement,
+  type TaskType,
+} from "@/lib/tiers";
+import {
+  type WorkloadFormLine,
+  getDefaultModelForProvider,
+  getModelsForProvider,
+  resolveModelForProvider,
+  sanitizeWorkloadLine,
+  toEngineWorkloadLines,
+} from "@/lib/workload-form";
+
+const REQUEST_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
+  { label: "40k", value: 40_000 },
+  { label: "200k", value: 200_000 },
+  { label: "1M", value: 1_000_000 },
+];
+
+const PROVIDER_LIST = Object.values(PROVIDERS);
+
+const USD_FORMATTER = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+type NumericDraftKey =
+  | "requestsPerMonth"
+  | "avgInputTokens"
+  | "avgOutputTokens";
+type LineNumericDrafts = Partial<Record<NumericDraftKey, string>>;
+
+export interface WorkloadFormHandle {
+  applyParsedLines: (
+    parsed: WorkloadFormLine[],
+    mode: "replace" | "merge",
+  ) => void;
+}
+
+export interface WorkloadFormProps {
+  onSubmitWorkload: (lines: ReturnType<typeof toEngineWorkloadLines>) => void;
+}
+
+function createUniqueLineId(
+  existingIds: Set<string>,
+  counterRef: { current: number },
+): string {
+  let candidate = `line-${Date.now().toString(36)}-${counterRef.current}`;
+  counterRef.current += 1;
+  while (existingIds.has(candidate)) {
+    candidate = `line-${Date.now().toString(36)}-${counterRef.current}`;
+    counterRef.current += 1;
+  }
+  existingIds.add(candidate);
+  return candidate;
+}
+
+/**
+ * Interactive workload configuration form backed by URL and `localStorage`
+ * persistence, exposing an imperative ref for plain-English intake imports.
+ */
+export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
+  function WorkloadForm({ onSubmitWorkload }, ref) {
+    const formInstanceId = useId();
+    const { lines, setLines, isHydrated, resetToDefaults } =
+      useWorkloadPersistence();
+    const [numericDrafts, setNumericDrafts] = useState<
+      Record<string, LineNumericDrafts>
+    >({});
+    const idCounterRef = useRef(1);
+
+    const summaryReport = useMemo(
+      () => calculateWorkloadReport(toEngineWorkloadLines(lines)),
+      [lines],
+    );
+
+    const clearLineDraftField = useCallback(
+      (lineId: string, field: NumericDraftKey) => {
+        setNumericDrafts((prev) => {
+          const lineDraft = prev[lineId];
+          if (!lineDraft || !(field in lineDraft)) return prev;
+          const restLineDraft: LineNumericDrafts = { ...lineDraft };
+          delete restLineDraft[field];
+          const next = { ...prev };
+          if (Object.keys(restLineDraft).length === 0) {
+            delete next[lineId];
+          } else {
+            next[lineId] = restLineDraft;
+          }
+          return next;
+        });
+      },
+      [],
+    );
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        applyParsedLines(parsed, mode) {
+          if (parsed.length === 0) return;
+
+          setNumericDrafts({});
+          setLines((prev) => {
+            const usedIds = new Set<string>(
+              mode === "merge" ? prev.map((line) => line.id) : [],
+            );
+            const sanitizedIncoming = parsed.map((item) => {
+              const fallbackId = createUniqueLineId(usedIds, idCounterRef);
+              const candidate = sanitizeWorkloadLine(item, fallbackId);
+              if (usedIds.has(candidate.id)) {
+                return { ...candidate, id: fallbackId };
+              }
+              usedIds.add(candidate.id);
+              return candidate;
+            });
+            return mode === "merge"
+              ? [...prev, ...sanitizedIncoming]
+              : sanitizedIncoming;
+          });
+        },
+      }),
+      [setLines],
+    );
+
+    const updateLine = useCallback(
+      (lineId: string, updater: (line: WorkloadFormLine) => WorkloadFormLine) => {
+        setLines((prev) =>
+          prev.map((line) => (line.id === lineId ? updater(line) : line)),
+        );
+      },
+      [setLines],
+    );
+
+    const handleAddLine = useCallback(() => {
+      setLines((prev) => {
+        const existingIds = new Set(prev.map((line) => line.id));
+        const id = createUniqueLineId(existingIds, idCounterRef);
+        const nextLine = sanitizeWorkloadLine(
+          {
+            id,
+            label: `Workload line ${prev.length + 1}`,
+          },
+          id,
+        );
+        return [...prev, nextLine];
+      });
+    }, [setLines]);
+
+    const handleDuplicateLine = useCallback(
+      (lineId: string) => {
+        setLines((prev) => {
+          const sourceIndex = prev.findIndex((line) => line.id === lineId);
+          if (sourceIndex === -1) return prev;
+          const source = prev[sourceIndex];
+          const existingIds = new Set(prev.map((line) => line.id));
+          const copyId = createUniqueLineId(existingIds, idCounterRef);
+          const duplicated = sanitizeWorkloadLine(
+            {
+              ...source,
+              id: copyId,
+              label: `${source.label} (copy)`.slice(0, 120),
+            },
+            copyId,
+          );
+          return [
+            ...prev.slice(0, sourceIndex + 1),
+            duplicated,
+            ...prev.slice(sourceIndex + 1),
+          ];
+        });
+      },
+      [setLines],
+    );
+
+    const handleRemoveLine = useCallback(
+      (lineId: string) => {
+        setNumericDrafts((prev) => {
+          if (!(lineId in prev)) return prev;
+          const next = { ...prev };
+          delete next[lineId];
+          return next;
+        });
+        setLines((prev) => {
+          if (prev.length <= 1) return prev;
+          return prev.filter((line) => line.id !== lineId);
+        });
+      },
+      [setLines],
+    );
+
+    const handleReset = useCallback(() => {
+      setNumericDrafts({});
+      resetToDefaults();
+    }, [resetToDefaults]);
+
+    const handleNumericInputChange = useCallback(
+      (
+        lineId: string,
+        field: NumericDraftKey,
+        rawValue: string,
+        minAllowed: number,
+      ) => {
+        setNumericDrafts((prev) => ({
+          ...prev,
+          [lineId]: {
+            ...prev[lineId],
+            [field]: rawValue,
+          },
+        }));
+
+        const trimmed = rawValue.trim();
+        if (trimmed.length === 0) return;
+        const parsed = Number(trimmed);
+        if (!Number.isFinite(parsed) || parsed < minAllowed) return;
+        const rounded = Math.round(parsed);
+        if (rounded < minAllowed) return;
+
+        updateLine(lineId, (line) => ({
+          ...line,
+          [field]: rounded,
+        }));
+      },
+      [updateLine],
+    );
+
+    const handleSharePercentChange = useCallback(
+      (
+        lineId: string,
+        field: "repeatedPrefixShare" | "batchShare",
+        rawValue: string,
+      ) => {
+        const parsed = Number(rawValue);
+        const pct = Number.isFinite(parsed)
+          ? Math.max(0, Math.min(100, Math.round(parsed)))
+          : 0;
+        updateLine(lineId, (line) => ({
+          ...line,
+          [field]: pct / 100,
+        }));
+      },
+      [updateLine],
+    );
+
+    const handleSubmit = useCallback(
+      (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        onSubmitWorkload(toEngineWorkloadLines(lines));
+      },
+      [lines, onSubmitWorkload],
+    );
+
+    return (
+      <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+        {/* Top toolbar + live summary */}
+        <div className="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleAddLine}
+              className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 dark:focus-visible:outline-zinc-100"
+            >
+              Add line
+            </button>
+            <button
+              type="button"
+              onClick={handleReset}
+              className="inline-flex items-center justify-center rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:outline-zinc-300"
+            >
+              Reset to defaults
+            </button>
+          </div>
+
+          <div
+            aria-live="polite"
+            className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm text-zinc-600 dark:text-zinc-400"
+          >
+            <div>
+              <span className="font-medium text-zinc-900 tabular-nums dark:text-zinc-100">
+                {lines.length}
+              </span>{" "}
+              {lines.length === 1 ? "workload line" : "workload lines"}
+            </div>
+            <div>
+              Est. baseline:{" "}
+              <span className="font-semibold text-zinc-950 tabular-nums dark:text-zinc-50">
+                {USD_FORMATTER.format(summaryReport.totals.currentMonthlyCost)}
+                /mo
+              </span>
+              {!isHydrated ? (
+                <span className="sr-only"> (hydrating saved state)</span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        {/* Workload lines */}
+        <div className="space-y-4">
+          {lines.map((line, index) => {
+            const baseId = `${formInstanceId}-${line.id}`;
+            const providerModels = getModelsForProvider(line.providerId);
+            const selectedModel = getModelPricing(line.modelId);
+            const lineDraft = numericDrafts[line.id];
+            const repeatedPrefixPct = Math.round(
+              line.repeatedPrefixShare * 100,
+            );
+            const batchPct = Math.round(line.batchShare * 100);
+
+            return (
+              <section
+                key={line.id}
+                aria-labelledby={`${baseId}-heading`}
+                className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-950"
+              >
+                <div className="mb-4 flex flex-col gap-3 border-b border-zinc-100 pb-4 sm:flex-row sm:items-end sm:justify-between dark:border-zinc-800/80">
+                  <div className="min-w-0 flex-1">
+                    <h2 id={`${baseId}-heading`} className="sr-only">
+                      Workload line {index + 1}: {line.label}
+                    </h2>
+                    <label
+                      htmlFor={`${baseId}-label`}
+                      className="mb-1.5 block text-xs font-medium tracking-wide text-zinc-600 uppercase dark:text-zinc-400"
+                    >
+                      Workload label
+                    </label>
+                    <input
+                      id={`${baseId}-label`}
+                      type="text"
+                      maxLength={120}
+                      value={line.label}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        updateLine(line.id, (current) => ({
+                          ...current,
+                          label: value,
+                        }));
+                      }}
+                      onBlur={() => {
+                        updateLine(line.id, (current) =>
+                          sanitizeWorkloadLine(current, current.id),
+                        );
+                      }}
+                      placeholder="e.g. Customer support chat"
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+                    />
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicateLine(line.id)}
+                      className="inline-flex items-center justify-center rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      Duplicate
+                    </button>
+                    <button
+                      type="button"
+                      disabled={lines.length === 1}
+                      onClick={() => handleRemoveLine(line.id)}
+                      className="inline-flex items-center justify-center rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-zinc-300 disabled:hover:bg-white disabled:hover:text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-red-800 dark:hover:bg-red-950/40 dark:hover:text-red-300 dark:disabled:hover:border-zinc-700 dark:disabled:hover:bg-zinc-900 dark:disabled:hover:text-zinc-200"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {/* Provider */}
+                  <div>
+                    <label
+                      htmlFor={`${baseId}-provider`}
+                      className="mb-1.5 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                    >
+                      Provider
+                    </label>
+                    <select
+                      id={`${baseId}-provider`}
+                      value={line.providerId}
+                      onChange={(event) => {
+                        const nextProviderId = event.target.value as ProviderId;
+                        const nextModelId =
+                          getDefaultModelForProvider(nextProviderId);
+                        updateLine(line.id, (current) => ({
+                          ...current,
+                          providerId: nextProviderId,
+                          modelId: nextModelId,
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+                    >
+                      {PROVIDER_LIST.map((provider) => (
+                        <option key={provider.id} value={provider.id}>
+                          {provider.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Model */}
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={`${baseId}-model`}
+                        className="block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                      >
+                        Current model
+                      </label>
+                      {selectedModel?.needsManualCheck ? (
+                        <span
+                          title="Hosted open-weight pricing could not be directly verified and may require a manual check."
+                          className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-200"
+                        >
+                          Manual check
+                        </span>
+                      ) : null}
+                    </div>
+                    <select
+                      id={`${baseId}-model`}
+                      value={line.modelId}
+                      onChange={(event) => {
+                        const nextModelId = event.target.value;
+                        updateLine(line.id, (current) => ({
+                          ...current,
+                          modelId:
+                            resolveModelForProvider(
+                              current.providerId,
+                              nextModelId,
+                            ) ?? getDefaultModelForProvider(current.providerId),
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+                    >
+                      {providerModels.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {model.name} ({model.sizeTier})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Task type */}
+                  <div>
+                    <label
+                      htmlFor={`${baseId}-task`}
+                      className="mb-1.5 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                    >
+                      Task type
+                    </label>
+                    <select
+                      id={`${baseId}-task`}
+                      value={line.taskType}
+                      onChange={(event) => {
+                        const nextTask = event.target.value as TaskType;
+                        updateLine(line.id, (current) => ({
+                          ...current,
+                          taskType: nextTask,
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+                    >
+                      {TASK_TYPES.map((task) => (
+                        <option key={task} value={task}>
+                          {task}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Requests per month + quick presets */}
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={`${baseId}-requests`}
+                        className="block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                      >
+                        Requests / month
+                      </label>
+                      <div
+                        className="flex items-center gap-1"
+                        role="group"
+                        aria-label={`Monthly request presets for ${line.label}`}
+                      >
+                        {REQUEST_PRESETS.map((preset) => {
+                          const isActive =
+                            line.requestsPerMonth === preset.value &&
+                            lineDraft?.requestsPerMonth === undefined;
+                          return (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              aria-pressed={isActive}
+                              onClick={() => {
+                                clearLineDraftField(
+                                  line.id,
+                                  "requestsPerMonth",
+                                );
+                                updateLine(line.id, (current) => ({
+                                  ...current,
+                                  requestsPerMonth: preset.value,
+                                }));
+                              }}
+                              className={`rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100 ${
+                                isActive
+                                  ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
+                                  : "border-zinc-300 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <input
+                      id={`${baseId}-requests`}
+                      type="number"
+                      min={1}
+                      step={1}
+                      inputMode="numeric"
+                      value={
+                        lineDraft?.requestsPerMonth ??
+                        String(line.requestsPerMonth)
+                      }
+                      onChange={(event) =>
+                        handleNumericInputChange(
+                          line.id,
+                          "requestsPerMonth",
+                          event.target.value,
+                          1,
+                        )
+                      }
+                      onBlur={() =>
+                        clearLineDraftField(line.id, "requestsPerMonth")
+                      }
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+                    />
+                  </div>
+
+                  {/* Avg input tokens */}
+                  <div>
+                    <label
+                      htmlFor={`${baseId}-input-tokens`}
+                      className="mb-1.5 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                    >
+                      Avg input tokens / request
+                    </label>
+                    <input
+                      id={`${baseId}-input-tokens`}
+                      type="number"
+                      min={0}
+                      step={1}
+                      inputMode="numeric"
+                      value={
+                        lineDraft?.avgInputTokens ?? String(line.avgInputTokens)
+                      }
+                      onChange={(event) =>
+                        handleNumericInputChange(
+                          line.id,
+                          "avgInputTokens",
+                          event.target.value,
+                          0,
+                        )
+                      }
+                      onBlur={() =>
+                        clearLineDraftField(line.id, "avgInputTokens")
+                      }
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+                    />
+                  </div>
+
+                  {/* Avg output tokens */}
+                  <div>
+                    <label
+                      htmlFor={`${baseId}-output-tokens`}
+                      className="mb-1.5 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                    >
+                      Avg output tokens / request
+                    </label>
+                    <input
+                      id={`${baseId}-output-tokens`}
+                      type="number"
+                      min={0}
+                      step={1}
+                      inputMode="numeric"
+                      value={
+                        lineDraft?.avgOutputTokens ??
+                        String(line.avgOutputTokens)
+                      }
+                      onChange={(event) =>
+                        handleNumericInputChange(
+                          line.id,
+                          "avgOutputTokens",
+                          event.target.value,
+                          0,
+                        )
+                      }
+                      onBlur={() =>
+                        clearLineDraftField(line.id, "avgOutputTokens")
+                      }
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+                    />
+                  </div>
+                </div>
+
+                {/* Quality requirement segmented radio group */}
+                <fieldset className="mt-5">
+                  <legend className="mb-2 text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                    Quality requirement
+                  </legend>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {QUALITY_REQUIREMENTS.map((requirement, reqIndex) => {
+                      const radioId = `${baseId}-quality-${reqIndex}`;
+                      const checked = line.qualityRequirement === requirement;
+                      return (
+                        <label
+                          key={requirement}
+                          htmlFor={radioId}
+                          className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-zinc-900 dark:has-[:focus-visible]:outline-zinc-100 ${
+                            checked
+                              ? "border-zinc-900 bg-zinc-900 font-medium text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
+                              : "border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                          }`}
+                        >
+                          <input
+                            id={radioId}
+                            type="radio"
+                            name={`${baseId}-quality`}
+                            value={requirement}
+                            checked={checked}
+                            onChange={(event) => {
+                              const nextQuality = event.target
+                                .value as QualityRequirement;
+                              updateLine(line.id, (current) => ({
+                                ...current,
+                                qualityRequirement: nextQuality,
+                              }));
+                            }}
+                            className="h-4 w-4 accent-current"
+                          />
+                          <span>{requirement}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                {/* Sliders: repeatedPrefixShare & batchShare */}
+                <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between gap-3">
+                      <label
+                        htmlFor={`${baseId}-prefix-range`}
+                        className="text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                      >
+                        Repeated prefix share (%)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <label
+                          htmlFor={`${baseId}-prefix-number`}
+                          className="sr-only"
+                        >
+                          Repeated prefix share percentage
+                        </label>
+                        <input
+                          id={`${baseId}-prefix-number`}
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          inputMode="numeric"
+                          aria-describedby={`${baseId}-prefix-help`}
+                          value={repeatedPrefixPct}
+                          onChange={(event) =>
+                            handleSharePercentChange(
+                              line.id,
+                              "repeatedPrefixShare",
+                              event.target.value,
+                            )
+                          }
+                          className="w-20 rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-right text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="text-xs text-zinc-500 dark:text-zinc-400"
+                        >
+                          %
+                        </span>
+                      </div>
+                    </div>
+                    <input
+                      id={`${baseId}-prefix-range`}
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      aria-describedby={`${baseId}-prefix-help`}
+                      value={repeatedPrefixPct}
+                      onChange={(event) =>
+                        handleSharePercentChange(
+                          line.id,
+                          "repeatedPrefixShare",
+                          event.target.value,
+                        )
+                      }
+                      className="w-full cursor-pointer accent-zinc-900 dark:accent-zinc-100"
+                    />
+                    <p
+                      id={`${baseId}-prefix-help`}
+                      className="mt-1 text-xs text-zinc-600 dark:text-zinc-400"
+                    >
+                      System prompt or shared RAG context
+                    </p>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between gap-3">
+                      <label
+                        htmlFor={`${baseId}-batch-range`}
+                        className="text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                      >
+                        Batch-eligible share (%)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <label
+                          htmlFor={`${baseId}-batch-number`}
+                          className="sr-only"
+                        >
+                          Batch-eligible share percentage
+                        </label>
+                        <input
+                          id={`${baseId}-batch-number`}
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          inputMode="numeric"
+                          aria-describedby={`${baseId}-batch-help`}
+                          value={batchPct}
+                          onChange={(event) =>
+                            handleSharePercentChange(
+                              line.id,
+                              "batchShare",
+                              event.target.value,
+                            )
+                          }
+                          className="w-20 rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-right text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="text-xs text-zinc-500 dark:text-zinc-400"
+                        >
+                          %
+                        </span>
+                      </div>
+                    </div>
+                    <input
+                      id={`${baseId}-batch-range`}
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      aria-describedby={`${baseId}-batch-help`}
+                      value={batchPct}
+                      onChange={(event) =>
+                        handleSharePercentChange(
+                          line.id,
+                          "batchShare",
+                          event.target.value,
+                        )
+                      }
+                      className="w-full cursor-pointer accent-zinc-900 dark:accent-zinc-100"
+                    />
+                    <p
+                      id={`${baseId}-batch-help`}
+                      className="mt-1 text-xs text-zinc-600 dark:text-zinc-400"
+                    >
+                      ≤24h async jobs
+                    </p>
+                  </div>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        {/* Submit bar */}
+        <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            Changes auto-save locally and sync to your shareable URL.
+          </p>
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 dark:focus-visible:outline-emerald-400"
+          >
+            Calculate savings
+          </button>
+        </div>
+      </form>
+    );
+  },
+);
+
+WorkloadForm.displayName = "WorkloadForm";
