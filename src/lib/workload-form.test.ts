@@ -1,0 +1,228 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { calculateWorkloadReport } from "./cost-engine";
+import { PROVIDERS, type ProviderId } from "./pricing";
+import {
+  MAX_URL_PARAM_LENGTH,
+  SEED_WORKLOAD_LINES,
+  STORAGE_KEY,
+  URL_PARAM,
+  createSeedWorkload,
+  decodeWorkloadFromParam,
+  encodeWorkloadToParam,
+  getDefaultModelForProvider,
+  getModelsForProvider,
+  readStoredWorkload,
+  resolveModelForProvider,
+  sanitizeWorkloadLine,
+  toEngineWorkloadLines,
+  writeStoredWorkload,
+  type WorkloadFormLine,
+} from "./workload-form";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("workload-form", () => {
+  it("exports expected storage and URL constants and deterministic seed lines", () => {
+    expect(STORAGE_KEY).toBe("toktrim_workload_v1");
+    expect(URL_PARAM).toBe("w");
+    expect(MAX_URL_PARAM_LENGTH).toBe(2048);
+
+    expect(SEED_WORKLOAD_LINES).toHaveLength(2);
+    expect(SEED_WORKLOAD_LINES[0].batchShare).toBe(0);
+    expect(SEED_WORKLOAD_LINES[1].batchShare).toBe(1);
+
+    const cloned = createSeedWorkload();
+    expect(cloned).toEqual(SEED_WORKLOAD_LINES);
+    expect(cloned).not.toBe(SEED_WORKLOAD_LINES);
+    expect(cloned[0]).not.toBe(SEED_WORKLOAD_LINES[0]);
+  });
+
+  it("cascades models across all 6 providers and fixes stale modelId values", () => {
+    const providerIds = Object.keys(PROVIDERS) as ProviderId[];
+    expect(providerIds).toHaveLength(6);
+
+    for (const providerId of providerIds) {
+      const models = getModelsForProvider(providerId);
+      expect(models.length).toBeGreaterThan(0);
+      expect(models.every((m) => m.provider === providerId)).toBe(true);
+      expect(getDefaultModelForProvider(providerId)).toBe(models[0].id);
+    }
+
+    // Mismatched provider/model cascades to the provider's first model
+    expect(resolveModelForProvider("google", "claude-sonnet-5.5")).toBe(
+      "gemini-4-carbon",
+    );
+    expect(resolveModelForProvider("openai", "gpt-6-luna")).toBe("gpt-6-luna");
+
+    const sanitizedStale = sanitizeWorkloadLine({
+      id: "line-stale",
+      label: "Switched provider",
+      providerId: "deepseek",
+      modelId: "gpt-6.3-astra",
+    });
+    expect(sanitizedStale.providerId).toBe("deepseek");
+    expect(sanitizedStale.modelId).toBe("deepseek-v4-pro");
+
+    // Unknown provider with valid modelId infers the model's provider
+    const inferredProvider = sanitizeWorkloadLine({
+      providerId: "unknown-provider",
+      modelId: "mistral-large-4",
+    });
+    expect(inferredProvider.providerId).toBe("mistral");
+    expect(inferredProvider.modelId).toBe("mistral-large-4");
+  });
+
+  it("sanitizes and clamps numeric bounds, strings, and enum fields", () => {
+    const clamped = sanitizeWorkloadLine(
+      {
+        id: "   ",
+        label: "   ",
+        providerId: "openai",
+        modelId: "gpt-6-luna",
+        requestsPerMonth: -50,
+        avgInputTokens: -10,
+        avgOutputTokens: "0",
+        taskType: "invalid-task",
+        qualityRequirement: "invalid-quality",
+        repeatedPrefixShare: 1.75,
+        batchShare: Number.NaN,
+      },
+      "fallback-id",
+    );
+
+    expect(clamped).toEqual({
+      id: "fallback-id",
+      label: "Untitled workload",
+      providerId: "openai",
+      modelId: "gpt-6-luna",
+      requestsPerMonth: 40_000,
+      avgInputTokens: 1_500,
+      avgOutputTokens: 0,
+      taskType: "chat",
+      qualityRequirement: "good enough is fine",
+      repeatedPrefixShare: 1,
+      batchShare: 0,
+    });
+
+    const parsedStrings = sanitizeWorkloadLine({
+      id: "str-1",
+      label: "  Valid line  ",
+      providerId: "anthropic",
+      modelId: "claude-haiku-5.5",
+      requestsPerMonth: "12500.6",
+      avgInputTokens: "900.2",
+      avgOutputTokens: Number.POSITIVE_INFINITY,
+      taskType: "code generation",
+      qualityRequirement: "must stay frontier",
+      repeatedPrefixShare: "-0.4",
+      batchShare: "0.35",
+    });
+
+    expect(parsedStrings.requestsPerMonth).toBe(12501);
+    expect(parsedStrings.avgInputTokens).toBe(900);
+    expect(parsedStrings.avgOutputTokens).toBe(400);
+    expect(parsedStrings.repeatedPrefixShare).toBe(0);
+    expect(parsedStrings.batchShare).toBe(0.35);
+    expect(parsedStrings.taskType).toBe("code generation");
+    expect(parsedStrings.qualityRequirement).toBe("must stay frontier");
+  });
+
+  it("round-trips UTF-8 workloads through base64url URL params without +, /, or =", () => {
+    const unicodeLines: WorkloadFormLine[] = [
+      {
+        ...SEED_WORKLOAD_LINES[0],
+        label: "Support — 日本語 & café 🚀",
+      },
+      SEED_WORKLOAD_LINES[1],
+    ];
+
+    const encoded = encodeWorkloadToParam(unicodeLines);
+    expect(encoded).not.toBeNull();
+    expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(encoded).not.toMatch(/[+/=]/);
+
+    const decoded = decodeWorkloadFromParam(encoded);
+    expect(decoded).toEqual(unicodeLines);
+  });
+
+  it("returns null when encoded URL parameter exceeds 2048 chars or lines are empty", () => {
+    expect(encodeWorkloadToParam([])).toBeNull();
+
+    const manyLines: WorkloadFormLine[] = Array.from(
+      { length: 20 },
+      (_, index) => ({
+        ...SEED_WORKLOAD_LINES[0],
+        id: `line-${index + 1}`,
+        label: `Very descriptive production workload line #${index + 1} with extra detail`,
+      }),
+    );
+
+    expect(encodeWorkloadToParam(manyLines)).toBeNull();
+  });
+
+  it("returns null from decodeWorkloadFromParam on malformed, non-array, or invalid UTF-8 inputs", () => {
+    expect(decodeWorkloadFromParam(null)).toBeNull();
+    expect(decodeWorkloadFromParam(undefined)).toBeNull();
+    expect(decodeWorkloadFromParam("")).toBeNull();
+    expect(decodeWorkloadFromParam("not+valid/base64=")).toBeNull();
+    expect(decodeWorkloadFromParam("!!!")).toBeNull();
+    // Invalid UTF-8 byte sequence (0xff, 0xfe) in base64url
+    expect(decodeWorkloadFromParam("__4")).toBeNull();
+
+    const encodeRawJson = (value: unknown): string =>
+      Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+
+    expect(decodeWorkloadFromParam(encodeRawJson({ ok: true }))).toBeNull();
+    expect(decodeWorkloadFromParam(encodeRawJson([]))).toBeNull();
+    expect(decodeWorkloadFromParam(encodeRawJson([null]))).toBeNull();
+    expect(decodeWorkloadFromParam(encodeRawJson([123]))).toBeNull();
+    expect(decodeWorkloadFromParam(encodeRawJson(["bad"]))).toBeNull();
+  });
+
+  it("handles SSR and localStorage failures safely", () => {
+    // In Node environment (window === undefined)
+    expect(readStoredWorkload()).toBeNull();
+    expect(() => writeStoredWorkload(SEED_WORKLOAD_LINES)).not.toThrow();
+
+    // Browser-like storage throwing SecurityError
+    const blockedStorage = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+    vi.stubGlobal("window", { localStorage: blockedStorage });
+    expect(readStoredWorkload()).toBeNull();
+    expect(() => writeStoredWorkload(SEED_WORKLOAD_LINES)).not.toThrow();
+
+    // Browser-like storage with valid round-trip and corrupt JSON handling
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+    };
+    vi.stubGlobal("window", { localStorage: mockStorage });
+
+    writeStoredWorkload(SEED_WORKLOAD_LINES);
+    expect(readStoredWorkload()).toEqual(SEED_WORKLOAD_LINES);
+
+    store.set(STORAGE_KEY, "{not-valid-json");
+    expect(readStoredWorkload()).toBeNull();
+  });
+
+  it("maps form lines to WorkloadLineInput[] compatible with calculateWorkloadReport", () => {
+    const engineLines = toEngineWorkloadLines(SEED_WORKLOAD_LINES);
+    expect(engineLines).toHaveLength(2);
+    expect("providerId" in engineLines[0]).toBe(false);
+
+    const report = calculateWorkloadReport(engineLines);
+    expect(report.lines).toHaveLength(2);
+    expect(report.totals.currentMonthlyCost).toBeGreaterThan(0);
+  });
+});
