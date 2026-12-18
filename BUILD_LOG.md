@@ -15,3 +15,19 @@
 **Learned:** Live provider lineups, peak/off-peak rates, and batch rules differ from initial guesses, and ordering levers sequentially on remaining spend prevents double-counting. Also learned that when a cheaper model already wins in the downgrade step (such as `deepseek-v4-pro` on `must stay frontier` workloads), downstream caching or batch assertions in unit tests must account for the selected target model rather than assuming the original input model stays untouched.
 **Stuck on:** Running tests initially hit `ERR_MODULE_NOT_FOUND` under Node's `--experimental-strip-types` due to extensionless relative TypeScript imports, and Vitest reported no test suite before switching from `node:test` to `vitest` (`import { test } from "vitest"`). Once switched to Vitest, three unit tests initially failed because the downgrade lever chose a cheaper qualifying model before caching/batch math ran, and Vitest also emitted a non-blocking `configLoader: 'native'` warning on `vitest.config.ts` (plus Groq's pricing still needs manual browser verification).
 **Tomorrow:** Build the workload input form with reload persistence, plain-English LLM intake parser with schema validation and manual fallback (`PROMPTS.md`), and the results page with per-line breakdowns, top-three model comparisons, lever contribution chart, and honest "already efficient" / Meterline CTA states.
+
+## Day 3 — 2026-12-18
+
+**Hours worked:** 5
+**Shipped today:** Built the client-safe workload state/codec layer (`src/lib/workload-form.ts`), unit tests (`src/lib/workload-form.test.ts` — 8 tests passing, 19 total across 3 test files), the `?w=` + `localStorage` persistence hook (`src/hooks/useWorkloadPersistence.ts`), and the multi-line `WorkloadForm` component (`src/components/WorkloadForm.tsx`) supporting all 6 providers, 6 task types, 3 quality tiers, prefix/batch shares, duplicate/remove controls, and manual-check badges; verified `eslint`, `tsc --noEmit`, and `vitest run` exit 0.
+**Learned:** Separating numeric draft strings from sanitized engine state avoids cursor/input glitches while keeping `localStorage` and `?w=` URL persistence deterministic, and guarding `src/components/WorkloadForm.tsx` with an imperative `applyParsedLines` ref gives the upcoming LLM intake flow a clean review-before-math handoff.
+**Stuck on:** Live browser reload/corruption checks (`/?w=not-valid` + malformed `toktrim_workload_v1`), the server-side plain-English intake route (`PROMPTS.md`), and the results dashboard (MVP 4) rolled over past midnight and did not finish before Day 3 closed.
+**Tomorrow:** Wire and verify `WorkloadForm` in the browser (reload + corruption tests), ship the server-side plain-English intake route with schema validation, inferred-field markers, manual fallback, rate/spend caps, and `PROMPTS.md`, and build the MVP 4 results dashboard.
+
+````[cite: 3]
+
+```bash
+git add BUILD_LOG.md
+git commit -m "docs: add day 3 build log entry"
+```[cite: 3]
+````
