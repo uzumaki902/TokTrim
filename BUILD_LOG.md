@@ -31,3 +31,11 @@ git add BUILD_LOG.md
 git commit -m "docs: add day 3 build log entry"
 ```[cite: 3]
 ````
+
+## Day 4 — 2026-12-19
+
+**Hours worked:** 1
+**Shipped today:** Drafted the intake contract and runtime validation schema in `src/lib/intake-schema.ts` (enforcing request length/type checks, 1–8 line structured output bounds, `inferredFields` markers, and catalog model/line sanitization separate from `cost-engine.ts`).
+**Learned:** Keeping LLM intake parsing and schema validation strictly isolated from `cost-engine.ts` makes it easier to reject malformed or out-of-range model output before any deterministic cost math runs.
+**Stuck on:** Ran out of time before midnight, so unit tests for `intake-schema.ts`, the persistent rate-limit/`$5/day` spend-ledger wiring, `PROMPTS.md`, browser reload/corruption checks on `WorkloadForm`, and the results dashboard all rolled over.
+**Tomorrow:** Add `src/lib/intake-schema.test.ts`, wire persistent rate limiting and the `$5/day` LLM spend cap into `/api/intake` and lead capture, finish the results dashboard and remaining docs/CI/deployment, and submit before the 11:59 PM IST deadline.
