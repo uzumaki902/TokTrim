@@ -54,3 +54,11 @@ git commit -m "docs: add day 3 build log entry"
 `gemini-helium` was reported to return HTTP `504` with code `AI_TIMEOUT`. The
 route's configured abort timeout is 15,000 ms; the cause of the timeout was
 not determined. No API key, prompt text, or other secret was recorded.
+
+## Day 5 — 2026-12-20
+
+**Hours worked:** 7
+**Shipped today:** Finished MVP 2 intake hardening and documentation (client-owned fallback copy, state preservation on errors, `PROMPTS.md`, and `TESTS.md` indexing 62 mocked tests across 8 files), completed MVP 4 results UI across Steps 1–4 (headline KPIs, >$1,000/month Meterline callout, honest low-savings/higher-cost states with disabled price-alert controls, per-line breakdowns, top-3 model option comparisons with list-price caveats, and `SavingsLeverChart.tsx` with Meterline's 20% discount separated), and incorporated adjustments/audit checks around MVP 1 and MVP 3. Verified 70 passing tests across 10 files, lint, typecheck, production build, `git diff --check`, and a local 390px mobile viewport check.
+**Learned:** Keeping Meterline's assumed 20% discount out of the sequential lever chart avoids visual double-counting, client-owned fallback messaging prevents leaking raw server errors, and forcing read-only audits separates "code exists" from "verified against the brief."
+**Stuck on:** DeepSeek and Groq small tiers remain explicitly unsupported in the catalog; pricing/tier URLs are traceable in-repo rather than live-verified; Vitest still logs two non-blocking Vite config notices; LF/CRLF hygiene needs a quick diff check; and MVP 5, MVP 6, live deployment, CI on `main`, and remaining root docs are still pending.
+**Tomorrow:** Ship MVP 6 (shareable public URL without PII + dynamic OG image) and MVP 5 (lead capture backend, transactional email, and lead-form abuse protection), deploy and verify the live URL, confirm green CI on `main` and mobile Lighthouse targets, and complete the remaining root Markdown files before the 11:59 PM IST cutoff[cite: 1, 2].
