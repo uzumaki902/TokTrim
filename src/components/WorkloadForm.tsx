@@ -94,8 +94,13 @@ function createUniqueLineId(
 export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
   function WorkloadForm({ onSubmitWorkload }, ref) {
     const formInstanceId = useId();
-    const { lines, setLines, isHydrated, resetToDefaults } =
-      useWorkloadPersistence();
+    const {
+      lines,
+      setLines,
+      isHydrated,
+      persistenceStatus,
+      resetToDefaults,
+    } = useWorkloadPersistence();
     const [numericDrafts, setNumericDrafts] = useState<
       Record<string, LineNumericDrafts>
     >({});
@@ -109,6 +114,15 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
       () => calculateWorkloadReport(toEngineWorkloadLines(lines)),
       [lines],
     );
+    const persistenceNotice =
+      !persistenceStatus.localStorageAvailable &&
+      !persistenceStatus.urlAvailable
+        ? "Automatic saving is unavailable. Workload may appear in ?w= in the address bar; URL data is visible, not encrypted."
+        : !persistenceStatus.localStorageAvailable
+          ? "Browser storage is unavailable. Changes are reflected in ?w= in the address bar; URL data is visible, not encrypted."
+          : !persistenceStatus.urlAvailable
+            ? "Shareable URL updates are unavailable. Workload may still save in this browser; any ?w= data is visible, not encrypted."
+            : null;
 
     const clearLineDraftField = useCallback(
       (lineId: string, field: NumericDraftKey) => {
@@ -427,6 +441,16 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
             </div>
           </div>
         </div>
+
+        {isHydrated && persistenceNotice ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-100"
+          >
+            {persistenceNotice}
+          </div>
+        ) : null}
 
         {/* Workload lines */}
         <div className="space-y-4">

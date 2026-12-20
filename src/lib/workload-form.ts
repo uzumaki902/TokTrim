@@ -16,6 +16,7 @@ import {
 export const STORAGE_KEY = "toktrim_workload_v1";
 export const URL_PARAM = "w";
 export const MAX_URL_PARAM_LENGTH = 2048;
+export const WORKLOAD_SCHEMA_VERSION = 1;
 
 const MAX_LABEL_LENGTH = 120;
 const MAX_ID_LENGTH = 100;
@@ -419,6 +420,21 @@ function sanitizeLineArray(parsed: unknown): WorkloadFormLine[] | null {
     if (!isPlainRecord(item)) {
       return null;
     }
+    const hasFullShape =
+      "modelId" in item &&
+      "providerId" in item &&
+      "requestsPerMonth" in item &&
+      "avgInputTokens" in item &&
+      "avgOutputTokens" in item;
+    const hasCompactShape =
+      "m" in item &&
+      "p" in item &&
+      "r" in item &&
+      "i" in item &&
+      "o" in item;
+    if (!hasFullShape && !hasCompactShape) {
+      return null;
+    }
     sanitized.push(
       sanitizeWorkloadLine(expandDecodedRecord(item), `line-${idx + 1}`),
     );
@@ -426,8 +442,30 @@ function sanitizeLineArray(parsed: unknown): WorkloadFormLine[] | null {
   return sanitized;
 }
 
+function getCompatiblePayload(parsed: unknown): unknown[] | null {
+  if (Array.isArray(parsed)) {
+    return parsed;
+  }
+  if (!isPlainRecord(parsed) || !("lines" in parsed)) {
+    return null;
+  }
+
+  if ("version" in parsed) {
+    if (
+      typeof parsed.version !== "number" ||
+      !Number.isInteger(parsed.version) ||
+      parsed.version < 0 ||
+      parsed.version > WORKLOAD_SCHEMA_VERSION
+    ) {
+      return null;
+    }
+  }
+
+  return Array.isArray(parsed.lines) ? parsed.lines : null;
+}
+
 /**
- * Serializes workload lines to a UTF-8 JSON base64url query parameter string.
+ * Serializes versioned workload lines to a UTF-8 JSON base64url query parameter string.
  * Returns `null` when `lines` is empty, encoding fails, or the result exceeds
  * `MAX_URL_PARAM_LENGTH` (2048 characters).
  */
@@ -440,7 +478,10 @@ export function encodeWorkloadToParam(
     const payload = lines.map((line, idx) =>
       toCompactEncodedLine(sanitizeWorkloadLine(line, `line-${idx + 1}`)),
     );
-    const json = JSON.stringify(payload);
+    const json = JSON.stringify({
+      version: WORKLOAD_SCHEMA_VERSION,
+      lines: payload,
+    });
     const utf8 = new TextEncoder().encode(json);
     const encoded = bytesToBase64Url(utf8);
     if (encoded.length > MAX_URL_PARAM_LENGTH) {
@@ -453,8 +494,8 @@ export function encodeWorkloadToParam(
 }
 
 /**
- * Decodes and validates a base64url URL parameter back into sanitized
- * `WorkloadFormLine[]`, returning `null` for empty or malformed inputs.
+ * Decodes versioned or compatible legacy URL payloads into sanitized
+ * `WorkloadFormLine[]`, returning `null` for malformed or unsupported inputs.
  */
 export function decodeWorkloadFromParam(
   raw: string | null | undefined,
@@ -468,7 +509,7 @@ export function decodeWorkloadFromParam(
     if (!bytes) return null;
     const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     const parsed: unknown = JSON.parse(json);
-    return sanitizeLineArray(parsed);
+    return sanitizeLineArray(getCompatiblePayload(parsed));
   } catch {
     return null;
   }
@@ -487,7 +528,7 @@ export function readStoredWorkload(): WorkloadFormLine[] | null {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    return sanitizeLineArray(parsed);
+    return sanitizeLineArray(getCompatiblePayload(parsed));
   } catch {
     return null;
   }
@@ -497,18 +538,37 @@ export function readStoredWorkload(): WorkloadFormLine[] | null {
  * Safely persists sanitized workload lines to `window.localStorage`, ignoring
  * SSR environments and storage quota/privacy-mode errors.
  */
-export function writeStoredWorkload(lines: readonly WorkloadFormLine[]): void {
+export function writeStoredWorkload(lines: readonly WorkloadFormLine[]): boolean {
   if (typeof window === "undefined") {
-    return;
+    return false;
   }
 
   try {
     const sanitized = lines.map((line, idx) =>
       sanitizeWorkloadLine(line, `line-${idx + 1}`),
     );
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: WORKLOAD_SCHEMA_VERSION, lines: sanitized }),
+    );
+    return true;
   } catch {
-    // Ignore storage quota or restricted-mode errors.
+    return false;
+  }
+}
+
+/**
+ * Checks whether localStorage can be accessed by this browser context.
+ */
+export function isWorkloadStorageAvailable(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  try {
+    window.localStorage.getItem(STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
   }
 }
 

@@ -6,11 +6,13 @@ import {
   SEED_WORKLOAD_LINES,
   STORAGE_KEY,
   URL_PARAM,
+  WORKLOAD_SCHEMA_VERSION,
   createSeedWorkload,
   decodeWorkloadFromParam,
   encodeWorkloadToParam,
   getDefaultModelForProvider,
   getModelsForProvider,
+  isWorkloadStorageAvailable,
   normalizeNumericInput,
   normalizeSharePercent,
   readStoredWorkload,
@@ -30,6 +32,7 @@ describe("workload-form", () => {
     expect(STORAGE_KEY).toBe("toktrim_workload_v1");
     expect(URL_PARAM).toBe("w");
     expect(MAX_URL_PARAM_LENGTH).toBe(2048);
+    expect(WORKLOAD_SCHEMA_VERSION).toBe(1);
 
     expect(SEED_WORKLOAD_LINES).toHaveLength(2);
     expect(SEED_WORKLOAD_LINES[0].batchShare).toBe(0);
@@ -197,9 +200,48 @@ describe("workload-form", () => {
     expect(encoded).not.toBeNull();
     expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(encoded).not.toMatch(/[+/=]/);
+    expect(
+      JSON.parse(Buffer.from(encoded!, "base64url").toString("utf8")),
+    ).toEqual({
+      version: WORKLOAD_SCHEMA_VERSION,
+      lines: expect.any(Array),
+    });
 
     const decoded = decodeWorkloadFromParam(encoded);
     expect(decoded).toEqual(unicodeLines);
+  });
+
+  it("migrates compatible unversioned URL arrays and version-zero envelopes", () => {
+    const encodeRawJson = (value: unknown): string =>
+      Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+    const compactLine = {
+      id: SEED_WORKLOAD_LINES[0].id,
+      l: SEED_WORKLOAD_LINES[0].label,
+      p: SEED_WORKLOAD_LINES[0].providerId,
+      m: SEED_WORKLOAD_LINES[0].modelId,
+      r: SEED_WORKLOAD_LINES[0].requestsPerMonth,
+      i: SEED_WORKLOAD_LINES[0].avgInputTokens,
+      o: SEED_WORKLOAD_LINES[0].avgOutputTokens,
+      t: SEED_WORKLOAD_LINES[0].taskType,
+      q: SEED_WORKLOAD_LINES[0].qualityRequirement,
+      c: SEED_WORKLOAD_LINES[0].repeatedPrefixShare,
+      b: SEED_WORKLOAD_LINES[0].batchShare,
+    };
+
+    expect(
+      decodeWorkloadFromParam(encodeRawJson([SEED_WORKLOAD_LINES[0]])),
+    ).toEqual([SEED_WORKLOAD_LINES[0]]);
+    expect(decodeWorkloadFromParam(encodeRawJson([compactLine]))).toEqual([
+      SEED_WORKLOAD_LINES[0],
+    ]);
+    expect(
+      decodeWorkloadFromParam(
+        encodeRawJson({ version: 0, lines: [compactLine] }),
+      ),
+    ).toEqual([SEED_WORKLOAD_LINES[0]]);
+    expect(
+      decodeWorkloadFromParam(encodeRawJson({ lines: [compactLine] })),
+    ).toEqual([SEED_WORKLOAD_LINES[0]]);
   });
 
   it("returns null when encoded URL parameter exceeds 2048 chars or lines are empty", () => {
@@ -234,6 +276,20 @@ describe("workload-form", () => {
     expect(decodeWorkloadFromParam(encodeRawJson([null]))).toBeNull();
     expect(decodeWorkloadFromParam(encodeRawJson([123]))).toBeNull();
     expect(decodeWorkloadFromParam(encodeRawJson(["bad"]))).toBeNull();
+    expect(decodeWorkloadFromParam(encodeRawJson([{ ok: true }]))).toBeNull();
+    expect(
+      decodeWorkloadFromParam(
+        encodeRawJson({
+          version: WORKLOAD_SCHEMA_VERSION + 1,
+          lines: SEED_WORKLOAD_LINES,
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      decodeWorkloadFromParam(
+        encodeRawJson({ version: WORKLOAD_SCHEMA_VERSION, lines: {} }),
+      ),
+    ).toBeNull();
   });
 
   it("handles SSR and localStorage failures safely", () => {
@@ -251,8 +307,9 @@ describe("workload-form", () => {
       },
     };
     vi.stubGlobal("window", { localStorage: blockedStorage });
+    expect(isWorkloadStorageAvailable()).toBe(false);
     expect(readStoredWorkload()).toBeNull();
-    expect(() => writeStoredWorkload(SEED_WORKLOAD_LINES)).not.toThrow();
+    expect(writeStoredWorkload(SEED_WORKLOAD_LINES)).toBe(false);
 
     // Browser-like storage with valid round-trip and corrupt JSON handling
     const store = new Map<string, string>();
@@ -264,8 +321,34 @@ describe("workload-form", () => {
     };
     vi.stubGlobal("window", { localStorage: mockStorage });
 
-    writeStoredWorkload(SEED_WORKLOAD_LINES);
+    expect(isWorkloadStorageAvailable()).toBe(true);
+    expect(writeStoredWorkload(SEED_WORKLOAD_LINES)).toBe(true);
+    expect(JSON.parse(store.get(STORAGE_KEY)!)).toEqual({
+      version: WORKLOAD_SCHEMA_VERSION,
+      lines: SEED_WORKLOAD_LINES,
+    });
     expect(readStoredWorkload()).toEqual(SEED_WORKLOAD_LINES);
+
+    store.set(STORAGE_KEY, JSON.stringify(SEED_WORKLOAD_LINES));
+    expect(readStoredWorkload()).toEqual(SEED_WORKLOAD_LINES);
+
+    store.set(
+      STORAGE_KEY,
+      JSON.stringify({ version: 0, lines: SEED_WORKLOAD_LINES }),
+    );
+    expect(readStoredWorkload()).toEqual(SEED_WORKLOAD_LINES);
+
+    store.set(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: WORKLOAD_SCHEMA_VERSION + 1,
+        lines: SEED_WORKLOAD_LINES,
+      }),
+    );
+    expect(readStoredWorkload()).toBeNull();
+
+    store.set(STORAGE_KEY, JSON.stringify([{ ok: true }]));
+    expect(readStoredWorkload()).toBeNull();
 
     store.set(STORAGE_KEY, "{not-valid-json");
     expect(readStoredWorkload()).toBeNull();

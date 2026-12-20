@@ -15,6 +15,7 @@ import {
   createSeedWorkload,
   decodeWorkloadFromParam,
   encodeWorkloadToParam,
+  isWorkloadStorageAvailable,
   readStoredWorkload,
   writeStoredWorkload,
 } from "@/lib/workload-form";
@@ -25,11 +26,15 @@ export interface UseWorkloadPersistenceResult {
   lines: WorkloadFormLine[];
   setLines: Dispatch<SetStateAction<WorkloadFormLine[]>>;
   isHydrated: boolean;
+  persistenceStatus: {
+    localStorageAvailable: boolean;
+    urlAvailable: boolean;
+  };
   resetToDefaults: () => void;
 }
 
-function replaceUrlParam(encoded: string | null): void {
-  if (typeof window === "undefined") return;
+function replaceUrlParam(encoded: string | null): boolean {
+  if (typeof window === "undefined") return false;
 
   try {
     const url = new URL(window.location.href);
@@ -41,8 +46,9 @@ function replaceUrlParam(encoded: string | null): void {
     const query = url.searchParams.toString();
     const nextUrl = `${url.pathname}${query ? `?${query}` : ""}${url.hash}`;
     window.history.replaceState(null, "", nextUrl);
+    return true;
   } catch {
-    // Ignore History API errors in restricted environments.
+    return false;
   }
 }
 
@@ -56,6 +62,10 @@ export function useWorkloadPersistence(): UseWorkloadPersistenceResult {
     createSeedWorkload(),
   );
   const [isHydrated, setIsHydrated] = useState(false);
+  const [persistenceStatus, setPersistenceStatus] = useState({
+    localStorageAvailable: true,
+    urlAvailable: true,
+  });
 
   const shouldPersistRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -76,13 +86,15 @@ export function useWorkloadPersistence(): UseWorkloadPersistenceResult {
     const decodedFromUrl = decodeWorkloadFromParam(rawParam);
 
     let hydratedLines: WorkloadFormLine[];
+    let urlAvailable: boolean;
+    let localStorageAvailable = isWorkloadStorageAvailable();
     if (decodedFromUrl) {
       hydratedLines = decodedFromUrl;
-      writeStoredWorkload(decodedFromUrl);
+      localStorageAvailable =
+        writeStoredWorkload(decodedFromUrl) && localStorageAvailable;
+      urlAvailable = replaceUrlParam(rawParam);
     } else {
-      if (rawParam !== null) {
-        replaceUrlParam(null);
-      }
+      urlAvailable = replaceUrlParam(null);
       hydratedLines = readStoredWorkload() ?? createSeedWorkload();
     }
 
@@ -91,6 +103,7 @@ export function useWorkloadPersistence(): UseWorkloadPersistenceResult {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLinesState(hydratedLines);
     setIsHydrated(true);
+    setPersistenceStatus({ localStorageAvailable, urlAvailable });
 
     return () => {
       clearPendingPersist();
@@ -110,9 +123,16 @@ export function useWorkloadPersistence(): UseWorkloadPersistenceResult {
     debounceTimerRef.current = setTimeout(() => {
       debounceTimerRef.current = null;
       shouldPersistRef.current = false;
-      writeStoredWorkload(lines);
+      const localStorageAvailable = writeStoredWorkload(lines);
       const encoded = encodeWorkloadToParam(lines);
-      replaceUrlParam(encoded);
+      let urlAvailable: boolean;
+      if (encoded === null && lines.length > 0) {
+        replaceUrlParam(null);
+        urlAvailable = false;
+      } else {
+        urlAvailable = replaceUrlParam(encoded);
+      }
+      setPersistenceStatus({ localStorageAvailable, urlAvailable });
     }, PERSIST_DEBOUNCE_MS);
 
     return clearPendingPersist;
@@ -130,17 +150,27 @@ export function useWorkloadPersistence(): UseWorkloadPersistenceResult {
     clearPendingPersist();
     shouldPersistRef.current = false;
 
+    let localStorageAvailable = false;
+    let urlAvailable = false;
     if (typeof window !== "undefined") {
       try {
         window.localStorage.removeItem(STORAGE_KEY);
+        localStorageAvailable = true;
       } catch {
-        // Ignore storage errors in restricted or privacy-mode browsers.
+        localStorageAvailable = false;
       }
-      replaceUrlParam(null);
+      urlAvailable = replaceUrlParam(null);
     }
 
+    setPersistenceStatus({ localStorageAvailable, urlAvailable });
     setLinesState(createSeedWorkload());
   }, [clearPendingPersist]);
 
-  return { lines, setLines, isHydrated, resetToDefaults };
+  return {
+    lines,
+    setLines,
+    isHydrated,
+    persistenceStatus,
+    resetToDefaults,
+  };
 }
