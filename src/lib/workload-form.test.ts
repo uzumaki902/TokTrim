@@ -211,6 +211,26 @@ describe("workload-form", () => {
     expect(decoded).toEqual(unicodeLines);
   });
 
+  it("preserves valid inferred-field metadata in URLs and local storage", () => {
+    const inferredLine: WorkloadFormLine = {
+      ...SEED_WORKLOAD_LINES[0],
+      inferredFields: ["requestsPerMonth", "taskType"],
+    };
+    const encoded = encodeWorkloadToParam([inferredLine]);
+
+    expect(decodeWorkloadFromParam(encoded)).toEqual([inferredLine]);
+
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => store.set(key, value),
+      },
+    });
+    expect(writeStoredWorkload([inferredLine])).toBe(true);
+    expect(readStoredWorkload()).toEqual([inferredLine]);
+  });
+
   it("migrates compatible unversioned URL arrays and version-zero envelopes", () => {
     const encodeRawJson = (value: unknown): string =>
       Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
@@ -355,9 +375,16 @@ describe("workload-form", () => {
   });
 
   it("maps form lines to WorkloadLineInput[] compatible with calculateWorkloadReport", () => {
-    const engineLines = toEngineWorkloadLines(SEED_WORKLOAD_LINES);
+    const engineLines = toEngineWorkloadLines([
+      {
+        ...SEED_WORKLOAD_LINES[0],
+        inferredFields: ["requestsPerMonth"],
+      },
+      SEED_WORKLOAD_LINES[1],
+    ]);
     expect(engineLines).toHaveLength(2);
     expect("providerId" in engineLines[0]).toBe(false);
+    expect("inferredFields" in engineLines[0]).toBe(false);
 
     const report = calculateWorkloadReport(engineLines);
     expect(report.lines).toHaveLength(2);

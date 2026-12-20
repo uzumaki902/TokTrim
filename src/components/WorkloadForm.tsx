@@ -5,13 +5,11 @@ import {
   useCallback,
   useId,
   useImperativeHandle,
-  useMemo,
   useRef,
   useState,
   type FormEvent,
 } from "react";
 import { useWorkloadPersistence } from "@/hooks/useWorkloadPersistence";
-import { calculateWorkloadReport } from "@/lib/cost-engine";
 import {
   PROVIDERS,
   type ProviderId,
@@ -23,8 +21,11 @@ import {
   type QualityRequirement,
   type TaskType,
 } from "@/lib/tiers";
+import type { ParsedIntakeLine } from "@/lib/intake-schema";
 import {
+  INFERABLE_WORKLOAD_FIELDS,
   type WorkloadFormLine,
+  type InferredWorkloadField,
   getDefaultModelForProvider,
   getModelsForProvider,
   normalizeNumericInput,
@@ -43,13 +44,6 @@ const REQUEST_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
 
 const PROVIDER_LIST = Object.values(PROVIDERS);
 
-const USD_FORMATTER = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
 type NumericDraftKey = NumericWorkloadField;
 type ShareFieldKey = "repeatedPrefixShare" | "batchShare";
 type LineNumericDrafts = Partial<Record<NumericDraftKey, string>>;
@@ -64,7 +58,7 @@ const NUMERIC_FIELD_IDS: Record<NumericDraftKey, string> = {
 
 export interface WorkloadFormHandle {
   applyParsedLines: (
-    parsed: WorkloadFormLine[],
+    parsed: ParsedIntakeLine[],
     mode: "replace" | "merge",
   ) => void;
 }
@@ -110,10 +104,6 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
     const [showValidationErrors, setShowValidationErrors] = useState(false);
     const idCounterRef = useRef(1);
 
-    const summaryReport = useMemo(
-      () => calculateWorkloadReport(toEngineWorkloadLines(lines)),
-      [lines],
-    );
     const persistenceNotice =
       !persistenceStatus.localStorageAvailable &&
       !persistenceStatus.urlAvailable
@@ -194,10 +184,47 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
     const updateLine = useCallback(
       (lineId: string, updater: (line: WorkloadFormLine) => WorkloadFormLine) => {
         setLines((prev) =>
-          prev.map((line) => (line.id === lineId ? updater(line) : line)),
+          prev.map((line) => {
+            if (line.id !== lineId) return line;
+            const updated = updater(line);
+            if (!line.inferredFields?.length) return updated;
+
+            const changedFields = INFERABLE_WORKLOAD_FIELDS.filter(
+              (field) => line[field] !== updated[field],
+            );
+            if (changedFields.length === 0) return updated;
+
+            const inferredFields = updated.inferredFields?.filter(
+              (field) => !changedFields.includes(field),
+            );
+            return {
+              ...updated,
+              inferredFields:
+                inferredFields && inferredFields.length > 0
+                  ? inferredFields
+                  : undefined,
+            };
+          }),
         );
       },
       [setLines],
+    );
+
+    const clearInferredField = useCallback(
+      (lineId: string, field: InferredWorkloadField) => {
+        updateLine(lineId, (line) => {
+          if (!line.inferredFields?.includes(field)) return line;
+          const inferredFields = line.inferredFields.filter(
+            (inferredField) => inferredField !== field,
+          );
+          return {
+            ...line,
+            inferredFields:
+              inferredFields.length > 0 ? inferredFields : undefined,
+          };
+        });
+      },
+      [updateLine],
     );
 
     const handleAddLine = useCallback(() => {
@@ -286,7 +313,10 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
 
         const result = normalizeNumericInput(rawValue, field);
         setLineNotice(lineId, field, result.notice);
-        if (result.error || result.value === null) return;
+        if (result.error || result.value === null) {
+          clearInferredField(lineId, field);
+          return;
+        }
         const normalizedValue = result.value;
 
         updateLine(lineId, (line) => ({
@@ -294,7 +324,7 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
           [field]: normalizedValue,
         }));
       },
-      [setLineNotice, updateLine],
+      [clearInferredField, setLineNotice, updateLine],
     );
 
     const handleNumericBlur = useCallback(
@@ -400,7 +430,7 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
 
     return (
       <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-        {/* Top toolbar + live summary */}
+        {/* Top toolbar */}
         <div className="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-950">
           <div className="flex flex-wrap items-center gap-2.5">
             <button
@@ -428,16 +458,6 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                 {lines.length}
               </span>{" "}
               {lines.length === 1 ? "workload line" : "workload lines"}
-            </div>
-            <div>
-              Est. baseline:{" "}
-              <span className="font-semibold text-zinc-950 tabular-nums dark:text-zinc-50">
-                {USD_FORMATTER.format(summaryReport.totals.currentMonthlyCost)}
-                /mo
-              </span>
-              {!isHydrated ? (
-                <span className="sr-only"> (hydrating saved state)</span>
-              ) : null}
             </div>
           </div>
         </div>
@@ -476,6 +496,18 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
               line.repeatedPrefixShare * 100,
             );
             const batchPct = Math.round(line.batchShare * 100);
+            const inferredBadge = (field: InferredWorkloadField) =>
+              line.inferredFields?.includes(field) ? (
+                <span
+                  key={field}
+                  data-inferred-field={field}
+                  aria-label={`${field} inferred by AI`}
+                  title="This value was inferred by AI. Review it before calculating savings."
+                  className="inline-flex items-center rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-800 dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-200"
+                >
+                  AI inferred
+                </span>
+              ) : null;
 
             return (
               <section
@@ -490,9 +522,10 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                     </h2>
                     <label
                       htmlFor={`${baseId}-label`}
-                      className="mb-1.5 block text-xs font-medium tracking-wide text-zinc-600 uppercase dark:text-zinc-400"
+                      className="mb-1.5 flex items-center gap-2 text-xs font-medium tracking-wide text-zinc-600 uppercase dark:text-zinc-400"
                     >
                       Workload label
+                      {inferredBadge("label")}
                     </label>
                     <input
                       id={`${baseId}-label`}
@@ -540,9 +573,10 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                   <div>
                     <label
                       htmlFor={`${baseId}-provider`}
-                      className="mb-1.5 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                      className="mb-1.5 flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200"
                     >
                       Provider
+                      {inferredBadge("providerId")}
                     </label>
                     <select
                       id={`${baseId}-provider`}
@@ -570,12 +604,15 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                   {/* Model */}
                   <div>
                     <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <label
-                        htmlFor={`${baseId}-model`}
-                        className="block text-sm font-medium text-zinc-800 dark:text-zinc-200"
-                      >
-                        Current model
-                      </label>
+                      <div className="flex items-center gap-2">
+                        <label
+                          htmlFor={`${baseId}-model`}
+                          className="text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                        >
+                          Current model
+                        </label>
+                        {inferredBadge("modelId")}
+                      </div>
                       {selectedModel?.needsManualCheck ? (
                         <span
                           title="Hosted open-weight pricing could not be directly verified and may require a manual check."
@@ -624,9 +661,10 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                   <div>
                     <label
                       htmlFor={`${baseId}-task`}
-                      className="mb-1.5 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                      className="mb-1.5 flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200"
                     >
                       Task type
+                      {inferredBadge("taskType")}
                     </label>
                     <select
                       id={`${baseId}-task`}
@@ -653,9 +691,10 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <label
                         htmlFor={`${baseId}-requests`}
-                        className="block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                        className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200"
                       >
                         Requests / month
+                        {inferredBadge("requestsPerMonth")}
                       </label>
                       <div
                         className="flex items-center gap-1"
@@ -756,9 +795,10 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                   <div>
                     <label
                       htmlFor={`${baseId}-input-tokens`}
-                      className="mb-1.5 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                      className="mb-1.5 flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200"
                     >
                       Avg input tokens / request
+                      {inferredBadge("avgInputTokens")}
                     </label>
                     <input
                       id={`${baseId}-input-tokens`}
@@ -817,9 +857,10 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                   <div>
                     <label
                       htmlFor={`${baseId}-output-tokens`}
-                      className="mb-1.5 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                      className="mb-1.5 flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200"
                     >
                       Avg output tokens / request
+                      {inferredBadge("avgOutputTokens")}
                     </label>
                     <input
                       id={`${baseId}-output-tokens`}
@@ -878,8 +919,9 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
 
                 {/* Quality requirement segmented radio group */}
                 <fieldset className="mt-5">
-                  <legend className="mb-2 text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                  <legend className="mb-2 flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200">
                     Quality requirement
+                    {inferredBadge("qualityRequirement")}
                   </legend>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     {QUALITY_REQUIREMENTS.map((requirement, reqIndex) => {
@@ -924,9 +966,10 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                     <div className="mb-1.5 flex items-center justify-between gap-3">
                       <label
                         htmlFor={`${baseId}-prefix-range`}
-                        className="text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                        className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200"
                       >
                         Repeated prefix share (%)
+                        {inferredBadge("repeatedPrefixShare")}
                       </label>
                       <div className="flex items-center gap-1.5">
                         <label
@@ -998,9 +1041,10 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                     <div className="mb-1.5 flex items-center justify-between gap-3">
                       <label
                         htmlFor={`${baseId}-batch-range`}
-                        className="text-sm font-medium text-zinc-800 dark:text-zinc-200"
+                        className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200"
                       >
                         Batch-eligible share (%)
+                        {inferredBadge("batchShare")}
                       </label>
                       <div className="flex items-center gap-1.5">
                         <label

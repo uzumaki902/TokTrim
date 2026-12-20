@@ -7,6 +7,8 @@ import {
   type TaskType,
 } from "@/lib/tiers";
 import {
+  INFERABLE_WORKLOAD_FIELDS,
+  type InferredWorkloadField,
   type WorkloadFormLine,
   resolveModelForProvider,
   sanitizeWorkloadLine,
@@ -19,20 +21,9 @@ export const MAX_INTAKE_LINES = 8;
 
 const PROVIDER_IDS = Object.keys(PROVIDERS) as [ProviderId, ...ProviderId[]];
 
-export const INFERABLE_FIELDS = [
-  "label",
-  "providerId",
-  "modelId",
-  "requestsPerMonth",
-  "avgInputTokens",
-  "avgOutputTokens",
-  "taskType",
-  "qualityRequirement",
-  "repeatedPrefixShare",
-  "batchShare",
-] as const;
+export const INFERABLE_FIELDS = INFERABLE_WORKLOAD_FIELDS;
 
-export type InferableField = (typeof INFERABLE_FIELDS)[number];
+export type InferableField = InferredWorkloadField;
 
 // 2. Request validation (used by POST /api/intake)
 export const intakeRequestSchema = z.object({

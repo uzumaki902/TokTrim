@@ -18,6 +18,22 @@ export const URL_PARAM = "w";
 export const MAX_URL_PARAM_LENGTH = 2048;
 export const WORKLOAD_SCHEMA_VERSION = 1;
 
+export const INFERABLE_WORKLOAD_FIELDS = [
+  "label",
+  "providerId",
+  "modelId",
+  "requestsPerMonth",
+  "avgInputTokens",
+  "avgOutputTokens",
+  "taskType",
+  "qualityRequirement",
+  "repeatedPrefixShare",
+  "batchShare",
+] as const;
+
+export type InferredWorkloadField =
+  (typeof INFERABLE_WORKLOAD_FIELDS)[number];
+
 const MAX_LABEL_LENGTH = 120;
 const MAX_ID_LENGTH = 100;
 const MAX_NUMERIC_INPUT = Number.MAX_SAFE_INTEGER;
@@ -43,6 +59,7 @@ export interface WorkloadFormLine {
   repeatedPrefixShare: number;
   /** Share of requests that can use async batch pricing (0 to 1). */
   batchShare: number;
+  inferredFields?: InferredWorkloadField[];
 }
 
 export type NumericWorkloadField =
@@ -122,6 +139,22 @@ function isValidQualityRequirement(
     typeof value === "string" &&
     (QUALITY_REQUIREMENTS as readonly string[]).includes(value)
   );
+}
+
+function sanitizeInferredFields(
+  value: unknown,
+): InferredWorkloadField[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const fields = Array.from(
+    new Set(
+      value.filter(
+        (field): field is InferredWorkloadField =>
+          typeof field === "string" &&
+          (INFERABLE_WORKLOAD_FIELDS as readonly string[]).includes(field),
+      ),
+    ),
+  );
+  return fields.length > 0 ? fields : undefined;
 }
 
 function parseFiniteNumber(value: unknown): number | null {
@@ -308,6 +341,8 @@ export function sanitizeWorkloadLine(
     modelId = getDefaultModelForProvider(providerId);
   }
 
+  const inferredFields = sanitizeInferredFields(row.inferredFields);
+
   return {
     id: sanitizeId(row.id, fallbackId),
     label: sanitizeLabel(row.label),
@@ -331,6 +366,7 @@ export function sanitizeWorkloadLine(
       : DEFAULT_QUALITY_REQUIREMENT,
     repeatedPrefixShare: sanitizeShare01(row.repeatedPrefixShare),
     batchShare: sanitizeShare01(row.batchShare),
+    ...(inferredFields ? { inferredFields } : {}),
   };
 }
 
@@ -346,6 +382,7 @@ interface CompactEncodedLine {
   q: QualityRequirement;
   c: number;
   b: number;
+  f?: InferredWorkloadField[];
 }
 
 function toCompactEncodedLine(line: WorkloadFormLine): CompactEncodedLine {
@@ -361,6 +398,7 @@ function toCompactEncodedLine(line: WorkloadFormLine): CompactEncodedLine {
     q: line.qualityRequirement,
     c: line.repeatedPrefixShare,
     b: line.batchShare,
+    f: line.inferredFields,
   };
 }
 
@@ -382,6 +420,7 @@ function expandDecodedRecord(
     qualityRequirement: record.q,
     repeatedPrefixShare: record.c,
     batchShare: record.b,
+    inferredFields: record.f,
   };
 }
 
