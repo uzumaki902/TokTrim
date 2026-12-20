@@ -19,6 +19,7 @@ export const MAX_URL_PARAM_LENGTH = 2048;
 
 const MAX_LABEL_LENGTH = 120;
 const MAX_ID_LENGTH = 100;
+const MAX_NUMERIC_INPUT = Number.MAX_SAFE_INTEGER;
 const DEFAULT_LABEL = "Untitled workload";
 const DEFAULT_REQUESTS_PER_MONTH = 40_000;
 const DEFAULT_AVG_INPUT_TOKENS = 1_500;
@@ -41,6 +42,22 @@ export interface WorkloadFormLine {
   repeatedPrefixShare: number;
   /** Share of requests that can use async batch pricing (0 to 1). */
   batchShare: number;
+}
+
+export type NumericWorkloadField =
+  | "requestsPerMonth"
+  | "avgInputTokens"
+  | "avgOutputTokens";
+
+export interface NumericInputResult {
+  value: number | null;
+  error: string | null;
+  notice: string | null;
+}
+
+export interface SharePercentResult {
+  value: number;
+  notice: string | null;
 }
 
 export const SEED_WORKLOAD_LINES: WorkloadFormLine[] = [
@@ -117,6 +134,73 @@ function parseFiniteNumber(value: unknown): number | null {
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
+}
+
+/**
+ * Validates and normalizes a numeric form value without substituting a stale
+ * workload value when the displayed draft is invalid.
+ */
+export function normalizeNumericInput(
+  value: unknown,
+  field: NumericWorkloadField,
+): NumericInputResult {
+  const parsed = parseFiniteNumber(value);
+  const isRequestCount = field === "requestsPerMonth";
+
+  if (parsed === null) {
+    return {
+      value: null,
+      error: "Enter a valid number.",
+      notice: null,
+    };
+  }
+  if (isRequestCount ? parsed <= 0 : parsed < 0) {
+    return {
+      value: null,
+      error: isRequestCount
+        ? "Enter a number greater than 0."
+        : "Enter 0 or a positive number.",
+      notice: null,
+    };
+  }
+
+  let normalized = Math.round(parsed);
+  let notice: string | null = null;
+
+  if (normalized > MAX_NUMERIC_INPUT) {
+    normalized = MAX_NUMERIC_INPUT;
+    notice = "Value capped at the maximum supported number.";
+  } else if (isRequestCount && normalized < 1) {
+    normalized = 1;
+    notice = "Rounded up to the minimum of 1 request.";
+  } else if (parsed !== normalized) {
+    notice = `Rounded to a whole ${isRequestCount ? "request" : "token"} count.`;
+  }
+
+  return { value: normalized, error: null, notice };
+}
+
+/**
+ * Rounds percentage drafts to whole percentages and explains any clamping.
+ */
+export function normalizeSharePercent(value: unknown): SharePercentResult {
+  const parsed = parseFiniteNumber(value);
+  if (parsed === null) {
+    return { value: 0, notice: "Invalid percentage reset to 0%." };
+  }
+
+  const rounded = Math.round(parsed);
+  const normalized = Math.max(0, Math.min(100, rounded));
+  if (normalized !== rounded) {
+    return {
+      value: normalized,
+      notice: `Share limited to ${normalized}%.`,
+    };
+  }
+  if (parsed !== normalized) {
+    return { value: normalized, notice: `Rounded to ${normalized}%.` };
+  }
+  return { value: normalized, notice: null };
 }
 
 function sanitizePositiveInt(value: unknown, fallback: number): number {

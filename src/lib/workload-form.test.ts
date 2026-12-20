@@ -11,6 +11,8 @@ import {
   encodeWorkloadToParam,
   getDefaultModelForProvider,
   getModelsForProvider,
+  normalizeNumericInput,
+  normalizeSharePercent,
   readStoredWorkload,
   resolveModelForProvider,
   sanitizeWorkloadLine,
@@ -127,6 +129,59 @@ describe("workload-form", () => {
     expect(parsedStrings.batchShare).toBe(0.35);
     expect(parsedStrings.taskType).toBe("code generation");
     expect(parsedStrings.qualityRequirement).toBe("must stay frontier");
+  });
+
+  it("validates numeric drafts without accepting stale values and explains normalization", () => {
+    expect(normalizeNumericInput("", "requestsPerMonth")).toEqual({
+      value: null,
+      error: "Enter a valid number.",
+      notice: null,
+    });
+    expect(normalizeNumericInput("NaN", "avgInputTokens").error).toBe(
+      "Enter a valid number.",
+    );
+    expect(normalizeNumericInput("0", "requestsPerMonth").error).toBe(
+      "Enter a number greater than 0.",
+    );
+    expect(normalizeNumericInput("-1", "avgOutputTokens").error).toBe(
+      "Enter 0 or a positive number.",
+    );
+    expect(normalizeNumericInput("0.4", "requestsPerMonth")).toEqual({
+      value: 1,
+      error: null,
+      notice: "Rounded up to the minimum of 1 request.",
+    });
+    expect(normalizeNumericInput("10.6", "avgInputTokens")).toEqual({
+      value: 11,
+      error: null,
+      notice: "Rounded to a whole token count.",
+    });
+    expect(
+      normalizeNumericInput("9007199254740992", "requestsPerMonth"),
+    ).toEqual({
+      value: Number.MAX_SAFE_INTEGER,
+      error: null,
+      notice: "Value capped at the maximum supported number.",
+    });
+  });
+
+  it("reports when share percentages are clamped or normalized", () => {
+    expect(normalizeSharePercent("120")).toEqual({
+      value: 100,
+      notice: "Share limited to 100%.",
+    });
+    expect(normalizeSharePercent("-5")).toEqual({
+      value: 0,
+      notice: "Share limited to 0%.",
+    });
+    expect(normalizeSharePercent("35.4")).toEqual({
+      value: 35,
+      notice: "Rounded to 35%.",
+    });
+    expect(normalizeSharePercent("")).toEqual({
+      value: 0,
+      notice: "Invalid percentage reset to 0%.",
+    });
   });
 
   it("round-trips UTF-8 workloads through base64url URL params without +, /, or =", () => {

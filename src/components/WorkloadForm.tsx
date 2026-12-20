@@ -27,9 +27,12 @@ import {
   type WorkloadFormLine,
   getDefaultModelForProvider,
   getModelsForProvider,
+  normalizeNumericInput,
+  normalizeSharePercent,
   resolveModelForProvider,
   sanitizeWorkloadLine,
   toEngineWorkloadLines,
+  type NumericWorkloadField,
 } from "@/lib/workload-form";
 
 const REQUEST_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
@@ -47,11 +50,17 @@ const USD_FORMATTER = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
 
-type NumericDraftKey =
-  | "requestsPerMonth"
-  | "avgInputTokens"
-  | "avgOutputTokens";
+type NumericDraftKey = NumericWorkloadField;
+type ShareFieldKey = "repeatedPrefixShare" | "batchShare";
 type LineNumericDrafts = Partial<Record<NumericDraftKey, string>>;
+type LineNoticeKey = NumericDraftKey | ShareFieldKey;
+type LineNotices = Partial<Record<LineNoticeKey, string>>;
+
+const NUMERIC_FIELD_IDS: Record<NumericDraftKey, string> = {
+  requestsPerMonth: "requests",
+  avgInputTokens: "input-tokens",
+  avgOutputTokens: "output-tokens",
+};
 
 export interface WorkloadFormHandle {
   applyParsedLines: (
@@ -90,6 +99,10 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
     const [numericDrafts, setNumericDrafts] = useState<
       Record<string, LineNumericDrafts>
     >({});
+    const [clampNotices, setClampNotices] = useState<
+      Record<string, LineNotices>
+    >({});
+    const [showValidationErrors, setShowValidationErrors] = useState(false);
     const idCounterRef = useRef(1);
 
     const summaryReport = useMemo(
@@ -116,6 +129,23 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
       [],
     );
 
+    const setLineNotice = useCallback(
+      (lineId: string, field: LineNoticeKey, notice: string | null) => {
+        setClampNotices((prev) => {
+          const current = prev[lineId];
+          if (!notice && (!current || !(field in current))) return prev;
+          const nextLine: LineNotices = { ...current };
+          if (notice) nextLine[field] = notice;
+          else delete nextLine[field];
+          const next = { ...prev };
+          if (Object.keys(nextLine).length === 0) delete next[lineId];
+          else next[lineId] = nextLine;
+          return next;
+        });
+      },
+      [],
+    );
+
     useImperativeHandle(
       ref,
       () => ({
@@ -123,6 +153,8 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
           if (parsed.length === 0) return;
 
           setNumericDrafts({});
+          setClampNotices({});
+          setShowValidationErrors(false);
           setLines((prev) => {
             const usedIds = new Set<string>(
               mode === "merge" ? prev.map((line) => line.id) : [],
@@ -203,6 +235,12 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
           delete next[lineId];
           return next;
         });
+        setClampNotices((prev) => {
+          if (!(lineId in prev)) return prev;
+          const next = { ...prev };
+          delete next[lineId];
+          return next;
+        });
         setLines((prev) => {
           if (prev.length <= 1) return prev;
           return prev.filter((line) => line.id !== lineId);
@@ -213,6 +251,8 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
 
     const handleReset = useCallback(() => {
       setNumericDrafts({});
+      setClampNotices({});
+      setShowValidationErrors(false);
       resetToDefaults();
     }, [resetToDefaults]);
 
@@ -221,7 +261,6 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
         lineId: string,
         field: NumericDraftKey,
         rawValue: string,
-        minAllowed: number,
       ) => {
         setNumericDrafts((prev) => ({
           ...prev,
@@ -231,45 +270,118 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
           },
         }));
 
-        const trimmed = rawValue.trim();
-        if (trimmed.length === 0) return;
-        const parsed = Number(trimmed);
-        if (!Number.isFinite(parsed) || parsed < minAllowed) return;
-        const rounded = Math.round(parsed);
-        if (rounded < minAllowed) return;
+        const result = normalizeNumericInput(rawValue, field);
+        setLineNotice(lineId, field, result.notice);
+        if (result.error || result.value === null) return;
+        const normalizedValue = result.value;
 
         updateLine(lineId, (line) => ({
           ...line,
-          [field]: rounded,
+          [field]: normalizedValue,
         }));
       },
-      [updateLine],
+      [setLineNotice, updateLine],
+    );
+
+    const handleNumericBlur = useCallback(
+      (lineId: string, field: NumericDraftKey) => {
+        const rawValue = numericDrafts[lineId]?.[field];
+        if (rawValue === undefined) return;
+
+        const result = normalizeNumericInput(rawValue, field);
+        if (result.error || result.value === null) {
+          setShowValidationErrors(true);
+          return;
+        }
+        const normalizedValue = result.value;
+
+        updateLine(lineId, (line) => ({
+          ...line,
+          [field]: normalizedValue,
+        }));
+        clearLineDraftField(lineId, field);
+        setLineNotice(lineId, field, result.notice);
+      },
+      [
+        clearLineDraftField,
+        numericDrafts,
+        setLineNotice,
+        updateLine,
+      ],
     );
 
     const handleSharePercentChange = useCallback(
       (
         lineId: string,
-        field: "repeatedPrefixShare" | "batchShare",
+        field: ShareFieldKey,
         rawValue: string,
       ) => {
-        const parsed = Number(rawValue);
-        const pct = Number.isFinite(parsed)
-          ? Math.max(0, Math.min(100, Math.round(parsed)))
-          : 0;
+        const result = normalizeSharePercent(rawValue);
+        setLineNotice(lineId, field, result.notice);
         updateLine(lineId, (line) => ({
           ...line,
-          [field]: pct / 100,
+          [field]: result.value / 100,
         }));
       },
-      [updateLine],
+      [setLineNotice, updateLine],
     );
 
     const handleSubmit = useCallback(
       (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        onSubmitWorkload(toEngineWorkloadLines(lines));
+        const normalizedLines: WorkloadFormLine[] = [];
+        const invalidFields: Array<{
+          lineId: string;
+          field: NumericDraftKey;
+        }> = [];
+
+        for (const line of lines) {
+          const drafts = numericDrafts[line.id];
+          const normalizedValues: Partial<
+            Record<NumericDraftKey, number>
+          > = {};
+          for (const field of Object.keys(
+            NUMERIC_FIELD_IDS,
+          ) as NumericDraftKey[]) {
+            const result = normalizeNumericInput(
+              drafts?.[field] ?? line[field],
+              field,
+            );
+            setLineNotice(line.id, field, result.notice);
+            if (result.error || result.value === null) {
+              invalidFields.push({ lineId: line.id, field });
+              continue;
+            }
+            normalizedValues[field] = result.value;
+          }
+          normalizedLines.push({ ...line, ...normalizedValues });
+        }
+
+        if (invalidFields.length > 0) {
+          setShowValidationErrors(true);
+          const [invalidField] = invalidFields;
+          const targetId = `${formInstanceId}-${invalidField.lineId}-${NUMERIC_FIELD_IDS[invalidField.field]}`;
+          requestAnimationFrame(() => {
+            const target = document.getElementById(targetId);
+            target?.focus({ preventScroll: true });
+            target?.scrollIntoView({ behavior: "smooth", block: "center" });
+          });
+          return;
+        }
+
+        setShowValidationErrors(false);
+        setLines(normalizedLines);
+        setNumericDrafts({});
+        onSubmitWorkload(toEngineWorkloadLines(normalizedLines));
       },
-      [lines, onSubmitWorkload],
+      [
+        formInstanceId,
+        lines,
+        numericDrafts,
+        onSubmitWorkload,
+        setLineNotice,
+        setLines,
+      ],
     );
 
     return (
@@ -323,6 +435,19 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
             const providerModels = getModelsForProvider(line.providerId);
             const selectedModel = getModelPricing(line.modelId);
             const lineDraft = numericDrafts[line.id];
+            const requestError = normalizeNumericInput(
+              lineDraft?.requestsPerMonth ?? line.requestsPerMonth,
+              "requestsPerMonth",
+            ).error;
+            const inputTokensError = normalizeNumericInput(
+              lineDraft?.avgInputTokens ?? line.avgInputTokens,
+              "avgInputTokens",
+            ).error;
+            const outputTokensError = normalizeNumericInput(
+              lineDraft?.avgOutputTokens ?? line.avgOutputTokens,
+              "avgOutputTokens",
+            ).error;
+            const lineNotices = clampNotices[line.id];
             const repeatedPrefixPct = Math.round(
               line.repeatedPrefixShare * 100,
             );
@@ -527,6 +652,11 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                                   line.id,
                                   "requestsPerMonth",
                                 );
+                                setLineNotice(
+                                  line.id,
+                                  "requestsPerMonth",
+                                  null,
+                                );
                                 updateLine(line.id, (current) => ({
                                   ...current,
                                   requestsPerMonth: preset.value,
@@ -548,8 +678,17 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                       id={`${baseId}-requests`}
                       type="number"
                       min={1}
+                      max={Number.MAX_SAFE_INTEGER}
                       step={1}
                       inputMode="numeric"
+                      aria-invalid={
+                        showValidationErrors && Boolean(requestError)
+                      }
+                      aria-describedby={
+                        showValidationErrors && requestError
+                          ? `${baseId}-requests-error`
+                          : undefined
+                      }
                       value={
                         lineDraft?.requestsPerMonth ??
                         String(line.requestsPerMonth)
@@ -559,14 +698,34 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                           line.id,
                           "requestsPerMonth",
                           event.target.value,
-                          1,
                         )
                       }
                       onBlur={() =>
-                        clearLineDraftField(line.id, "requestsPerMonth")
+                        handleNumericBlur(line.id, "requestsPerMonth")
                       }
-                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+                      className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20 ${
+                        showValidationErrors && requestError
+                          ? "border-red-500 dark:border-red-500"
+                          : "border-zinc-300 dark:border-zinc-700"
+                      }`}
                     />
+                    {showValidationErrors && requestError ? (
+                      <p
+                        id={`${baseId}-requests-error`}
+                        role="alert"
+                        className="mt-1 text-xs text-red-700 dark:text-red-300"
+                      >
+                        {requestError}
+                      </p>
+                    ) : null}
+                    {lineNotices?.requestsPerMonth ? (
+                      <p
+                        role="status"
+                        className="mt-1 text-xs text-amber-800 dark:text-amber-300"
+                      >
+                        {lineNotices.requestsPerMonth}
+                      </p>
+                    ) : null}
                   </div>
 
                   {/* Avg input tokens */}
@@ -581,8 +740,17 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                       id={`${baseId}-input-tokens`}
                       type="number"
                       min={0}
+                      max={Number.MAX_SAFE_INTEGER}
                       step={1}
                       inputMode="numeric"
+                      aria-invalid={
+                        showValidationErrors && Boolean(inputTokensError)
+                      }
+                      aria-describedby={
+                        showValidationErrors && inputTokensError
+                          ? `${baseId}-input-tokens-error`
+                          : undefined
+                      }
                       value={
                         lineDraft?.avgInputTokens ?? String(line.avgInputTokens)
                       }
@@ -591,14 +759,34 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                           line.id,
                           "avgInputTokens",
                           event.target.value,
-                          0,
                         )
                       }
                       onBlur={() =>
-                        clearLineDraftField(line.id, "avgInputTokens")
+                        handleNumericBlur(line.id, "avgInputTokens")
                       }
-                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+                      className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20 ${
+                        showValidationErrors && inputTokensError
+                          ? "border-red-500 dark:border-red-500"
+                          : "border-zinc-300 dark:border-zinc-700"
+                      }`}
                     />
+                    {showValidationErrors && inputTokensError ? (
+                      <p
+                        id={`${baseId}-input-tokens-error`}
+                        role="alert"
+                        className="mt-1 text-xs text-red-700 dark:text-red-300"
+                      >
+                        {inputTokensError}
+                      </p>
+                    ) : null}
+                    {lineNotices?.avgInputTokens ? (
+                      <p
+                        role="status"
+                        className="mt-1 text-xs text-amber-800 dark:text-amber-300"
+                      >
+                        {lineNotices.avgInputTokens}
+                      </p>
+                    ) : null}
                   </div>
 
                   {/* Avg output tokens */}
@@ -613,8 +801,17 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                       id={`${baseId}-output-tokens`}
                       type="number"
                       min={0}
+                      max={Number.MAX_SAFE_INTEGER}
                       step={1}
                       inputMode="numeric"
+                      aria-invalid={
+                        showValidationErrors && Boolean(outputTokensError)
+                      }
+                      aria-describedby={
+                        showValidationErrors && outputTokensError
+                          ? `${baseId}-output-tokens-error`
+                          : undefined
+                      }
                       value={
                         lineDraft?.avgOutputTokens ??
                         String(line.avgOutputTokens)
@@ -624,14 +821,34 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                           line.id,
                           "avgOutputTokens",
                           event.target.value,
-                          0,
                         )
                       }
                       onBlur={() =>
-                        clearLineDraftField(line.id, "avgOutputTokens")
+                        handleNumericBlur(line.id, "avgOutputTokens")
                       }
-                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+                      className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20 ${
+                        showValidationErrors && outputTokensError
+                          ? "border-red-500 dark:border-red-500"
+                          : "border-zinc-300 dark:border-zinc-700"
+                      }`}
                     />
+                    {showValidationErrors && outputTokensError ? (
+                      <p
+                        id={`${baseId}-output-tokens-error`}
+                        role="alert"
+                        className="mt-1 text-xs text-red-700 dark:text-red-300"
+                      >
+                        {outputTokensError}
+                      </p>
+                    ) : null}
+                    {lineNotices?.avgOutputTokens ? (
+                      <p
+                        role="status"
+                        className="mt-1 text-xs text-amber-800 dark:text-amber-300"
+                      >
+                        {lineNotices.avgOutputTokens}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
@@ -743,6 +960,14 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                     >
                       System prompt or shared RAG context
                     </p>
+                    {lineNotices?.repeatedPrefixShare ? (
+                      <p
+                        role="status"
+                        className="mt-1 text-xs text-amber-800 dark:text-amber-300"
+                      >
+                        {lineNotices.repeatedPrefixShare}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div>
@@ -809,6 +1034,14 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                     >
                       ≤24h async jobs
                     </p>
+                    {lineNotices?.batchShare ? (
+                      <p
+                        role="status"
+                        className="mt-1 text-xs text-amber-800 dark:text-amber-300"
+                      >
+                        {lineNotices.batchShare}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               </section>
