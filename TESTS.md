@@ -2,31 +2,68 @@
 
 Last verified: `2026-12-20` (Asia/Kolkata).
 
-## Automated tests
+## Automated test inventory
 
-The latest `npm test` run passed **35 tests across 5 files**:
+The latest `npm test` run passed **62 tests across all 8 automated test files**.
+No automated intake test calls Gemini or another live service: route tests
+mock `fetch` and the guardrail store factory, page tests stub browser `fetch`,
+and the schema/store/engine tests are local.
 
 | Test file | Tests | Coverage |
 | --- | ---: | --- |
-| `src/lib/cost-engine.test.ts` | 11 | Cost calculation, model qualification, caching, batching, routing, non-overlapping savings, committed-capacity discount, quality-floor upgrades, and test-local intake validation examples. |
-| `src/lib/workload-form.test.ts` | 11 | Workload normalization, validation/clamping helpers, versioned and legacy URL/storage payloads, corrupt/future payload rejection, storage access, and engine conversion. |
-| `src/lib/intake-schema.test.ts` | 6 | Intake request validation, parsed output validation, catalog model resolution, inferred-field handling, and malformed/out-of-range rejection. |
-| `src/lib/pricing.test.ts` | 5 | Catalog/tier ID parity, provider tier coverage, cited tier evidence, pricing metadata, and pricing-source documentation consistency. |
+| `src/app/api/intake/route.test.ts` | 12 | Mocked `POST /api/intake`: request validation, missing key, malformed and schema-invalid model output, valid structured output, provider/network errors, timeout, rate limit, daily cap, ledger outage, and safe error responses. |
+| `src/app/page.test.tsx` | 10 | Review-before-calculation, inferred-field badges, safe disabled/timeout/provider/guardrail fallback messages, invalid response handling, preservation of manual edits, and explicit manual submission after failure. |
+| `src/lib/cost-engine.test.ts` | 11 | Nine deterministic engine cases cover baseline cost, qualifying downgrade, frontier quality, prompt caching, batch, routing, sequential committed-capacity discount, and no double-counting (including cache savings after downgrade). The last two tests exercise a **test-local** intake validator, not the production Zod parser. |
+| `src/lib/intake-schema.test.ts` | 6 | Request validation and production `parseAndValidateIntakeOutput`: valid multi-line output, catalog model resolution, inferred-field preservation, malformed JSON, and invalid schema values. |
+| `src/lib/intake-stores.test.ts` | 4 | In-memory per-key rate limiting, atomic daily reservations, test backend selection, and production fail-closed selection without Upstash. |
+| `src/lib/pricing.test.ts` | 5 | Pricing/tier ID parity, provider slot handling, tier evidence, pricing metadata, and pricing-source documentation consistency. |
+| `src/lib/workload-form.test.ts` | 12 | Workload defaults, sanitization, numeric validation/clamping, persistence and URL migration, inferred metadata round-trip, unavailable storage, and engine input conversion. |
 | `src/lib/smoke.test.ts` | 2 | Node test environment, path aliases, and runtime dependencies. |
 
-`cost-engine.test.ts` has a small validator defined inside the test file; the
-production intake schema is tested separately in `intake-schema.test.ts`.
+Run the complete suite with `npm test` (`vitest run`). To run an individual
+file, use `npx vitest run <path-to-test-file>`.
 
-The same verification sequence also passed:
+### Cost-engine and no-double-counting coverage
 
-- `npm run lint` — ESLint exited successfully.
-- `npm run typecheck` — Next.js route type generation and `tsc --noEmit` succeeded.
-- `git diff --check` — passed.
+`src/lib/cost-engine.test.ts` contains nine deterministic cost-engine cases,
+including baseline pricing, downgrade eligibility, caching, batching,
+intelligent routing, Meterline committed capacity, and quality-floor upgrades.
+Test 7 checks that summed levers equal total savings and verifies the sequential
+Meterline calculation; test 8 specifically ensures caching savings are
+calculated for the replacement model after a downgrade, not double-counted on
+the replaced model.
 
-Vitest emitted two non-blocking configuration notices: `vitest.config.ts` uses
-ESM syntax while being loaded as CommonJS with `configLoader: 'native'`, and
-`vite-tsconfig-paths` is detected even though Vite has native tsconfig-path
-support. These were warnings, not test failures.
+### Explicit LLM output schema checks
+
+There are more than two mocked/local tests that validate generated output
+against the production intake schema:
+
+- `src/lib/intake-schema.test.ts`: accepts a valid two-line payload through
+  `parseAndValidateIntakeOutput`, rejects malformed JSON, and rejects invalid
+  shares, negative request counts, and empty line arrays.
+- `src/app/api/intake/route.test.ts`: returns manual fallback for malformed
+  model JSON and schema-invalid output, and accepts a valid output only after
+  route-level parser validation.
+
+The cost-engine file's test-local validator examples are separate and are not
+counted as production schema tests.
+
+## Run automated checks
+
+```bash
+npm test
+npm run lint
+npm run typecheck
+git diff --check
+```
+
+`npm run typecheck` first runs `next typegen` through the package's
+`pretypecheck` script, then `tsc --noEmit`.
+
+The latest test run emitted two existing non-blocking Vite notices:
+`vitest.config.ts` uses ESM syntax while loaded as CommonJS with
+`configLoader: 'native'`, and `vite-tsconfig-paths` is detected although Vite
+supports tsconfig path resolution natively. They did not fail tests.
 
 ## Real-browser workload-form checks
 
@@ -70,12 +107,3 @@ Screenshots are saved in the gitignored directory `.next/browser-verification/`:
 - `step4-06-url-warning.png`
 
 No production build or deployment verification was run as part of this check.
-
-## Run automated tests
-
-```bash
-npm test
-npm run lint
-npm run typecheck
-git diff --check
-```
