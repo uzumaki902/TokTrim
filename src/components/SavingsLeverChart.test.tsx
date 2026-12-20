@@ -31,6 +31,16 @@ describe("SavingsLeverChart", () => {
     expect(screen.getByText("$20.00/month saved")).not.toBeNull();
     expect(screen.getByText("$5.00/month added cost")).not.toBeNull();
     expect(screen.getByText("$0.00/month · no change")).not.toBeNull();
+    expect(
+      screen
+        .getAllByRole("listitem")
+        .map((row) => row.firstElementChild?.textContent),
+    ).toEqual([
+      "Model change (downgrade or upgrade)",
+      "Intelligent routing",
+      "Prompt caching",
+      "Batch processing",
+    ]);
 
     expect(screen.getByText("Meterline committed capacity")).not.toBeNull();
     expect(screen.getByText("$12.00")).not.toBeNull();

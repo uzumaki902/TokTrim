@@ -183,6 +183,18 @@ describe("WorkloadResults", () => {
       ),
     ).not.toBeNull();
     expect(screen.getByText("$80.00/month")).not.toBeNull();
+    const optionsHeading = screen.getByRole("heading", {
+      name: "Top qualifying model options",
+    });
+    const optionsList = optionsHeading.parentElement?.querySelector("ul");
+    expect(optionsList?.children.length).toBe(3);
+    expect(screen.getByText("Claude 3.5 Haiku")).not.toBeNull();
+    expect(screen.getByText("$95.00/month")).not.toBeNull();
+    expect(screen.getByText(/Anthropic · mid/)).not.toBeNull();
+    expect(screen.getByText("Spot-check complex outputs.")).not.toBeNull();
+    expect(
+      screen.getAllByText("GPT-4o", { exact: true }).length,
+    ).toBeGreaterThan(0);
     expect(
       screen.getAllByText(/OpenAI · light/).length,
     ).toBeGreaterThan(0);
@@ -336,7 +348,8 @@ describe("WorkloadResults", () => {
       .not.toBeNull();
   });
 
-  it("labels negative savings as a cost increase instead of claiming savings", () => {
+  it("labels negative savings honestly and keeps the alert shell inactive", async () => {
+    const user = userEvent.setup();
     render(
       <WorkloadResults
         report={makeReport({
@@ -364,5 +377,18 @@ describe("WorkloadResults", () => {
     expect(
       screen.getByText("Tell me when prices drop for my stack"),
     ).not.toBeNull();
+    await user.click(
+      screen.getByText("Tell me when prices drop for my stack"),
+    );
+    expect(
+      (screen.getByLabelText("Email address") as HTMLInputElement).disabled,
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Notify me when available",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
   });
 });
