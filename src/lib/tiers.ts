@@ -38,6 +38,11 @@ export const MODEL_QUALITY_TIERS_BY_ID: Readonly<Record<string, QualityTier>> =
     MODEL_PRICING.map((model) => [model.id, model.qualityTier]),
   );
 
+export const MODEL_TIER_EVIDENCE_BY_ID: Readonly<Record<string, string>> =
+  Object.fromEntries(
+    MODEL_PRICING.map((model) => [model.id, model.tierEvidenceUrl]),
+  );
+
 function createTaskTierMapping(
   taskType: TaskType,
   benchmarkUrl: string,
@@ -88,7 +93,11 @@ export function getModelQualityTier(
   modelId: string,
   taskType: TaskType,
 ): QualityTier {
-  return TASK_TIER_MAPPINGS[taskType].tiersByModelId[modelId] ?? "mid";
+  const tier = TASK_TIER_MAPPINGS[taskType].tiersByModelId[modelId];
+  if (!tier) {
+    throw new Error(`Unknown model ID in task tier mapping: ${modelId}`);
+  }
+  return tier;
 }
 
 export function getAllowedTiersForRequirement(

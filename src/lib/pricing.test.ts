@@ -10,6 +10,7 @@ import {
 } from "./pricing";
 import {
   MODEL_QUALITY_TIERS_BY_ID,
+  MODEL_TIER_EVIDENCE_BY_ID,
   TASK_TIER_MAPPINGS,
   TASK_TYPES,
   getModelQualityTier,
@@ -17,6 +18,10 @@ import {
 
 const pricingSourceDoc = readFileSync(
   new URL("../../PRICING_SOURCES.md", import.meta.url),
+  "utf8",
+);
+const modelTiersDoc = readFileSync(
+  new URL("../../MODEL_TIERS.md", import.meta.url),
   "utf8",
 );
 
@@ -30,6 +35,7 @@ test("pricing catalog and optimizer tier mappings have exact ID parity", () => {
 
   assert.equal(new Set(modelIds).size, modelIds.length);
   assert.deepEqual(tierIds, modelIds);
+  assert.deepEqual(Object.keys(MODEL_TIER_EVIDENCE_BY_ID).sort(), modelIds);
   assert.deepEqual(Object.keys(MODEL_PRICING_BY_ID).sort(), modelIds);
 
   for (const model of MODEL_PRICING) {
@@ -46,6 +52,10 @@ test("pricing catalog and optimizer tier mappings have exact ID parity", () => {
 
   assert.equal(getModelQualityTier("mistral-large-4", "chat"), "frontier");
   assert.equal(getModelQualityTier("mistral-small-4", "chat"), "mid");
+  assert.throws(
+    () => getModelQualityTier("missing-model", "chat"),
+    /Unknown model ID/,
+  );
 });
 
 test("every provider tier is catalogued or explicitly marked unsupported", () => {
@@ -73,6 +83,22 @@ test("every provider tier is catalogued or explicitly marked unsupported", () =>
   }
 });
 
+test("every model tier placement has a cited provider or benchmark source", () => {
+  for (const model of MODEL_PRICING) {
+    const row = modelTiersDoc
+      .split("\n")
+      .find((line) => line.includes(`\`${model.id}\``));
+
+    assert.ok(row, `${model.id} must have a tier documentation row`);
+    assert.ok(row.includes(`${model.sizeTier} / ${model.qualityTier}`));
+    assert.ok(
+      row.includes(MODEL_TIER_EVIDENCE_BY_ID[model.id]),
+      `${model.id} must cite its catalogued tier evidence URL`,
+    );
+    assert.match(MODEL_TIER_EVIDENCE_BY_ID[model.id], /^https:\/\//);
+  }
+});
+
 test("selectable model prices have dated official sources and honest missing-price notes", () => {
   for (const model of MODEL_PRICING) {
     const provider = PROVIDERS[model.provider];
@@ -85,7 +111,11 @@ test("selectable model prices have dated official sources and honest missing-pri
     assert.ok(Number.isFinite(model.inputPer1M) && model.inputPer1M > 0);
     assert.ok(Number.isFinite(model.outputPer1M) && model.outputPer1M > 0);
 
-    if (model.cachedInputHitPer1M === null || model.batchMultiplier === null) {
+    if (
+      model.cachedInputHitPer1M === null ||
+      model.cachedInputWritePer1M === null ||
+      model.batchMultiplier === null
+    ) {
       assert.ok(
         model.pricingNotes?.trim(),
         `${model.id} must explain unpublished cache or batch pricing`,
@@ -96,6 +126,13 @@ test("selectable model prices have dated official sources and honest missing-pri
       assert.ok(
         Number.isFinite(model.cachedInputHitPer1M) &&
           model.cachedInputHitPer1M >= 0,
+      );
+    }
+
+    if (model.cachedInputWritePer1M !== null) {
+      assert.ok(
+        Number.isFinite(model.cachedInputWritePer1M) &&
+          model.cachedInputWritePer1M > 0,
       );
     }
 
@@ -124,6 +161,12 @@ test("pricing source documentation records every catalog model and its price rul
       assert.match(row, /Not published/);
     } else {
       assert.ok(row.includes(formatDocumentedRate(model.cachedInputHitPer1M)));
+    }
+
+    if (model.cachedInputWritePer1M === null) {
+      assert.match(row, /Not published/);
+    } else {
+      assert.ok(row.includes(formatDocumentedRate(model.cachedInputWritePer1M)));
     }
 
     if (model.batchMultiplier === null) {

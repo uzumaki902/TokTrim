@@ -175,32 +175,34 @@ test("3. keeps the cheapest frontier model when frontier is required", () => {
     taskType: "agentic/multi-step",
     qualityRequirement: "must stay frontier",
     repeatedPrefixShare: 0,
-    batchShare: 0,
+    batchShare: 1,
   };
 
   const result = calculateLineCost(line);
   assert.equal(result.recommendedModel.id, "openai/gpt-oss-120b");
   assert.equal(result.levers.downgrade, 0);
+  assert.equal(result.levers.batch, 0);
 });
 
 test("4. computes prompt caching savings from repeated prefix share and verified cache rate", () => {
   const line: WorkloadLineInput = {
     id: "cache-1",
     label: "Cached system prompt assistant",
-    modelId: "gpt-6-luna",
+    modelId: "openai/gpt-oss-120b",
     requestsPerMonth: 250_000,
     avgInputTokens: 4_000, // 1,000M input tokens total
     avgOutputTokens: 400,
     taskType: "chat",
-    qualityRequirement: "must stay frontier", // gpt-6-luna is light, so no cheaper model exists
+    qualityRequirement: "must stay frontier",
     repeatedPrefixShare: 0.75, // 750M cached input tokens
     batchShare: 0,
   };
 
   const result = calculateLineCost(line);
-  // gpt-6-luna: $0.10 input, $0.01 cache hit -> 750M * ($0.10 - $0.01) = $67.50
-  assert.equal(result.recommendedModel.id, "gpt-6-luna");
-  assert.equal(result.levers.caching, 67.5);
+  // Groq GPT-OSS 120B: one $0.33 write + nine $0.17 reads averages $0.186.
+  // 750M repeated tokens * ($0.33 - $0.186) = $108.00.
+  assert.equal(result.recommendedModel.id, "openai/gpt-oss-120b");
+  assert.equal(result.levers.caching, 108);
 });
 
 test("5. computes batch pricing savings on async-eligible share", () => {
@@ -212,14 +214,14 @@ test("5. computes batch pricing savings on async-eligible share", () => {
     avgInputTokens: 1_000, // 100M input -> $10
     avgOutputTokens: 1_000, // 100M output -> $50; baseline = $60
     taskType: "classification/extraction",
-    qualityRequirement: "must stay frontier", // stays on gpt-6-luna (batchMultiplier: 0.5 -> 50% off)
+    qualityRequirement: "cheapest that works",
     repeatedPrefixShare: 0,
     batchShare: 0.5, // 50% of $60 = $30 batch-eligible * 0.5 discount = $15.00
   };
 
   const result = calculateLineCost(line);
-  assert.equal(result.recommendedModel.id, "gpt-6-luna");
-  assert.equal(result.levers.batch, 15);
+  assert.equal(result.recommendedModel.id, "ministral-3-3b");
+  assert.equal(result.levers.batch, 5);
 });
 
 test("6. calculates routing savings for easy request share without routing multi-step agents", () => {
@@ -231,9 +233,10 @@ test("6. calculates routing savings for easy request share without routing multi
     avgInputTokens: 1_000,
     avgOutputTokens: 300,
     taskType: "chat",
-    qualityRequirement: "must stay frontier",
-    repeatedPrefixShare: 0,
-    batchShare: 0,
+    qualityRequirement: "good enough is fine",
+    repeatedPrefixShare: 0.5,
+    batchShare: 0.4,
+    routingEasyShareOverride: 0.3,
   };
 
   const agentLine: WorkloadLineInput = {
@@ -252,11 +255,31 @@ test("6. calculates routing savings for easy request share without routing multi
   const chatResult = calculateLineCost(chatLine);
   const agentResult = calculateLineCost(agentLine);
 
-  assert.ok(chatResult.levers.routing > 0, "Expected routing savings for chat");
+  assert.equal(chatResult.levers.routing, 22.2);
+  assert.equal(chatResult.optimizedMonthlyCostBeforeMeterline, 95.44);
+  assert.equal(chatResult.routingAssumption.easyShare, 0.3);
+  assert.equal(chatResult.recommendedModel.id, "openai/gpt-oss-20b");
+  assert.equal(chatResult.routingAssumption.routedModelName, "Ministral 3 (3B)");
+  assert.match(chatResult.routingAssumption.rationale, /30% of easy chat requests/);
+  assert.equal(chatResult.levers.caching, 18.68);
+  assert.equal(chatResult.levers.batch, 2.68);
+  const chatLeverSavings = Object.values(chatResult.levers).reduce(
+    (total, savings) => total + savings,
+    0,
+  );
+  assert.equal(
+    Math.round(chatLeverSavings * 100) / 100,
+    chatResult.monthlySavingsWithMeterline,
+  );
   assert.equal(
     agentResult.levers.routing,
     0,
     "Expected zero routing savings for agentic/multi-step",
+  );
+  assert.equal(
+    agentResult.routingAssumption.easyShare,
+    0,
+    "Frontier-locked workloads must not route requests to a light model",
   );
 });
 
@@ -307,7 +330,78 @@ test("7. applies Meterline 20% committed-capacity discount last and prevents dou
   assert.equal(result.levers.committedCapacity, expectedMeterline);
 });
 
-test("8. accepts valid structured workload intake payload", () => {
+test("8. does not charge cache savings for the model replaced by a downgrade", () => {
+  const result = calculateLineCost({
+    id: "cache-after-downgrade",
+    label: "Repeated extraction prompt",
+    modelId: "gpt-6.3-astra",
+    requestsPerMonth: 1_000_000,
+    avgInputTokens: 1_000,
+    avgOutputTokens: 0,
+    taskType: "classification/extraction",
+    qualityRequirement: "cheapest that works",
+    repeatedPrefixShare: 0.5,
+    batchShare: 0,
+    routingEasyShareOverride: 0,
+  });
+
+  assert.equal(result.recommendedModel.id, "ministral-3-3b");
+  assert.equal(result.currentMonthlyCost, 8_000);
+  assert.equal(result.levers.downgrade, 7_900);
+  // Target write/read rates are $0.10/$0.01; 10 uses average $0.019.
+  // Only 500M target-model prefix tokens receive the cache calculation.
+  assert.equal(result.levers.caching, 40.5);
+  assert.equal(
+    Math.round(
+      (result.levers.downgrade +
+        result.levers.caching +
+        result.levers.batch +
+        result.levers.routing +
+        result.levers.committedCapacity) *
+        100,
+    ) / 100,
+    result.monthlySavingsWithMeterline,
+  );
+});
+
+test("9. selects a qualifying model even when meeting the quality floor raises cost", () => {
+  const result = calculateLineCost({
+    id: "frontier-upgrade",
+    label: "Frontier-required workload",
+    modelId: "gpt-6-luna",
+    requestsPerMonth: 1_000_000,
+    avgInputTokens: 1_000,
+    avgOutputTokens: 1_000,
+    taskType: "chat",
+    qualityRequirement: "must stay frontier",
+    repeatedPrefixShare: 0,
+    batchShare: 0,
+  });
+
+  assert.equal(result.recommendedModel.qualityTier, "frontier");
+  assert.equal(result.recommendedModel.id, "openai/gpt-oss-120b");
+  assert.equal(result.levers.downgrade, -440);
+  assert.equal(result.monthlySavingsWithMeterline, -232);
+  assert.equal(
+    calculateWorkloadReport([
+      {
+        id: "frontier-upgrade",
+        label: "Frontier-required workload",
+        modelId: "gpt-6-luna",
+        requestsPerMonth: 1_000_000,
+        avgInputTokens: 1_000,
+        avgOutputTokens: 1_000,
+        taskType: "chat",
+        qualityRequirement: "must stay frontier",
+        repeatedPrefixShare: 0,
+        batchShare: 0,
+      },
+    ]).status,
+    "higher-cost-required",
+  );
+});
+
+test("10. accepts valid structured workload intake payload", () => {
   const validPayload = {
     lines: [
       {
@@ -332,7 +426,7 @@ test("8. accepts valid structured workload intake payload", () => {
   }
 });
 
-test("9. rejects malformed LLM intake output with unknown model or invalid counts", () => {
+test("11. rejects malformed LLM intake output with unknown model or invalid counts", () => {
   const invalidPayload = {
     lines: [
       {

@@ -28,6 +28,8 @@ export interface ModelPricing {
   outputPer1M: number;
   /** USD per 1,000,000 cached input hit tokens; null when unpublished. */
   cachedInputHitPer1M: number | null;
+  /** USD per 1,000,000 cache-write input tokens; null when unpublished. */
+  cachedInputWritePer1M: number | null;
   /** Batch API input/output multiplier; null when no public rate is published. */
   batchMultiplier: number | null;
   /** Explains pricing features that are not publicly priced for this model. */
@@ -39,6 +41,8 @@ export interface ModelPricing {
   /** Retained for compatibility; catalog models with this flag are not selectable. */
   needsManualCheck?: boolean;
   sourceUrl: string;
+  /** Public model evidence used to describe this qualitative tier placement. */
+  tierEvidenceUrl: string;
   checkedDate: string;
 }
 
@@ -113,8 +117,10 @@ export const MODEL_PRICING: ModelPricing[] = [
     inputPer1M: 8.0,
     outputPer1M: 40.0,
     cachedInputHitPer1M: 0.4,
+    cachedInputWritePer1M: 10.0,
     batchMultiplier: 0.5,
     sourceUrl: PROVIDERS.openai.pricingUrl,
+    tierEvidenceUrl: "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -127,8 +133,10 @@ export const MODEL_PRICING: ModelPricing[] = [
     inputPer1M: 2.0,
     outputPer1M: 10.0,
     cachedInputHitPer1M: 0.1,
+    cachedInputWritePer1M: 2.5,
     batchMultiplier: 0.5,
     sourceUrl: PROVIDERS.openai.pricingUrl,
+    tierEvidenceUrl: "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -141,8 +149,26 @@ export const MODEL_PRICING: ModelPricing[] = [
     inputPer1M: 0.1,
     outputPer1M: 0.5,
     cachedInputHitPer1M: 0.01,
+    cachedInputWritePer1M: 0.125,
     batchMultiplier: 0.5,
     sourceUrl: PROVIDERS.openai.pricingUrl,
+    tierEvidenceUrl: "https://developers.openai.com/api/docs/models/gpt-6-luna",
+    checkedDate: PRICING_CHECKED_DATE,
+  },
+  {
+    id: "claude-fable-5-2",
+    provider: "anthropic",
+    providerName: "Anthropic",
+    name: "Claude Fable 5.2",
+    sizeTier: "flagship",
+    qualityTier: "frontier",
+    inputPer1M: 8.0,
+    outputPer1M: 40.0,
+    cachedInputHitPer1M: 0.2,
+    cachedInputWritePer1M: 10.0,
+    batchMultiplier: 0.5,
+    sourceUrl: PROVIDERS.anthropic.pricingUrl,
+    tierEvidenceUrl: "https://platform.claude.com/docs/en/models/fable-5-2/overview",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -150,13 +176,15 @@ export const MODEL_PRICING: ModelPricing[] = [
     provider: "anthropic",
     providerName: "Anthropic",
     name: "Claude Opus 5.5",
-    sizeTier: "flagship",
-    qualityTier: "frontier",
+    sizeTier: "mid",
+    qualityTier: "mid",
     inputPer1M: 4.0,
     outputPer1M: 20.0,
     cachedInputHitPer1M: 0.2,
+    cachedInputWritePer1M: 5.0,
     batchMultiplier: 0.5,
     sourceUrl: PROVIDERS.anthropic.pricingUrl,
+    tierEvidenceUrl: "https://platform.claude.com/docs/en/models/overview",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -169,8 +197,10 @@ export const MODEL_PRICING: ModelPricing[] = [
     inputPer1M: 2.0,
     outputPer1M: 10.0,
     cachedInputHitPer1M: 0.1,
+    cachedInputWritePer1M: 2.5,
     batchMultiplier: 0.5,
     sourceUrl: PROVIDERS.anthropic.pricingUrl,
+    tierEvidenceUrl: "https://platform.claude.com/docs/en/models/overview",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -183,8 +213,10 @@ export const MODEL_PRICING: ModelPricing[] = [
     inputPer1M: 0.1,
     outputPer1M: 0.5,
     cachedInputHitPer1M: 0.01,
+    cachedInputWritePer1M: 0.125,
     batchMultiplier: 0.5,
     sourceUrl: PROVIDERS.anthropic.pricingUrl,
+    tierEvidenceUrl: "https://platform.claude.com/docs/en/models/overview",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -197,8 +229,12 @@ export const MODEL_PRICING: ModelPricing[] = [
     inputPer1M: 4.0,
     outputPer1M: 20.0,
     cachedInputHitPer1M: 0.2,
+    cachedInputWritePer1M: 4.0,
     batchMultiplier: 0.5,
+    pricingNotes:
+      "As of 2026-12-20 Gemini 4 implicit cache writes have no surcharge; Google announces a 1.25x write rate beginning 2027-01-12.",
     sourceUrl: PROVIDERS.google.pricingUrl,
+    tierEvidenceUrl: "https://aistudio.google.com/docs/models/gemini-4-carbon",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -211,8 +247,12 @@ export const MODEL_PRICING: ModelPricing[] = [
     inputPer1M: 3.0,
     outputPer1M: 15.0,
     cachedInputHitPer1M: 0.15,
+    cachedInputWritePer1M: 3.0,
     batchMultiplier: 0.5,
+    pricingNotes:
+      "As of 2026-12-20 Gemini 4 implicit cache writes have no surcharge; Google announces a 1.25x write rate beginning 2027-01-12.",
     sourceUrl: PROVIDERS.google.pricingUrl,
+    tierEvidenceUrl: "https://aistudio.google.com/docs/choosing-a-model",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -220,13 +260,35 @@ export const MODEL_PRICING: ModelPricing[] = [
     provider: "google",
     providerName: "Google (Gemini)",
     name: "Gemini 4 Hydrogen",
+    sizeTier: "mid",
+    qualityTier: "mid",
+    inputPer1M: 1.5,
+    outputPer1M: 7.5,
+    cachedInputHitPer1M: 0.075,
+    cachedInputWritePer1M: 1.5,
+    batchMultiplier: 0.5,
+    pricingNotes:
+      "As of 2026-12-20 Gemini 4 implicit cache writes have no surcharge; Google announces a 1.25x write rate beginning 2027-01-12.",
+    sourceUrl: PROVIDERS.google.pricingUrl,
+    tierEvidenceUrl: "https://aistudio.google.com/docs/models/gemini-4-hydrogen",
+    checkedDate: PRICING_CHECKED_DATE,
+  },
+  {
+    id: "gemini-helium",
+    provider: "google",
+    providerName: "Google (Gemini)",
+    name: "Gemini Helium",
     sizeTier: "small",
     qualityTier: "light",
     inputPer1M: 1.5,
     outputPer1M: 7.5,
     cachedInputHitPer1M: 0.075,
+    cachedInputWritePer1M: 1.5,
     batchMultiplier: 0.5,
+    pricingNotes:
+      "As of 2026-12-20 Gemini implicit cache writes have no surcharge; recheck whether Google's announced 2027-01-12 Gemini 4 write change applies to Helium.",
     sourceUrl: PROVIDERS.google.pricingUrl,
+    tierEvidenceUrl: "https://aistudio.google.com/docs/models/gemini-helium",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -239,8 +301,10 @@ export const MODEL_PRICING: ModelPricing[] = [
     inputPer1M: 0.7,
     outputPer1M: 2.1,
     cachedInputHitPer1M: 0.07,
+    cachedInputWritePer1M: 0.7,
     batchMultiplier: 0.5,
     sourceUrl: PROVIDERS.mistral.pricingUrl,
+    tierEvidenceUrl: "https://docs.mistral.ai/models/mistral-large-4-0",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -252,11 +316,13 @@ export const MODEL_PRICING: ModelPricing[] = [
     qualityTier: "mid",
     inputPer1M: 0.15,
     outputPer1M: 0.6,
-    cachedInputHitPer1M: null,
+    cachedInputHitPer1M: 0.015,
+    cachedInputWritePer1M: 0.15,
     batchMultiplier: 0.5,
     pricingNotes:
-      "No cached-input price is published on the pricing page; Mistral's Batch Processing docs list a 50% discount.",
+      "The pricing table omits a model-specific cache rate; Mistral's caching documentation sets cached input at 10% of standard input unless the model table overrides it.",
     sourceUrl: PROVIDERS.mistral.pricingUrl,
+    tierEvidenceUrl: "https://docs.mistral.ai/models/mistral-small-4-0-26-03",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -268,11 +334,13 @@ export const MODEL_PRICING: ModelPricing[] = [
     qualityTier: "light",
     inputPer1M: 0.1,
     outputPer1M: 0.1,
-    cachedInputHitPer1M: null,
+    cachedInputHitPer1M: 0.01,
+    cachedInputWritePer1M: 0.1,
     batchMultiplier: 0.5,
     pricingNotes:
-      "No cached-input price is published on the pricing page; Mistral's Batch Processing docs list a 50% discount.",
+      "The pricing table omits a model-specific cache rate; Mistral's caching documentation sets cached input at 10% of standard input unless the model table overrides it.",
     sourceUrl: PROVIDERS.mistral.pricingUrl,
+    tierEvidenceUrl: "https://docs.mistral.ai/models/ministral-3-3b-25-12",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -285,13 +353,15 @@ export const MODEL_PRICING: ModelPricing[] = [
     inputPer1M: 1.32,
     outputPer1M: 3.96,
     cachedInputHitPer1M: 0.044,
+    cachedInputWritePer1M: 1.32,
     batchMultiplier: null,
     pricingNotes:
-      "The current public pricing page does not publish a Batch API discount multiplier; baseline rates use peak prices.",
+      "Cache misses (including cache population) use the standard input rate; no Batch API discount is published. Baseline rates use peak prices.",
     offPeakInputPer1M: 0.66,
     offPeakOutputPer1M: 1.98,
     offPeakCachedInputHitPer1M: 0.022,
     sourceUrl: PROVIDERS.deepseek.pricingUrl,
+    tierEvidenceUrl: PROVIDERS.deepseek.pricingUrl,
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -304,13 +374,15 @@ export const MODEL_PRICING: ModelPricing[] = [
     inputPer1M: 0.3,
     outputPer1M: 1.2,
     cachedInputHitPer1M: 0.006,
+    cachedInputWritePer1M: 0.3,
     batchMultiplier: null,
     pricingNotes:
-      "The current public pricing page does not publish a Batch API discount multiplier; baseline rates use peak prices.",
+      "Cache misses (including cache population) use the standard input rate; no Batch API discount is published. Baseline rates use peak prices.",
     offPeakInputPer1M: 0.15,
     offPeakOutputPer1M: 0.6,
     offPeakCachedInputHitPer1M: 0.003,
     sourceUrl: PROVIDERS.deepseek.pricingUrl,
+    tierEvidenceUrl: PROVIDERS.deepseek.pricingUrl,
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -322,11 +394,13 @@ export const MODEL_PRICING: ModelPricing[] = [
     qualityTier: "frontier",
     inputPer1M: 0.33,
     outputPer1M: 0.71,
-    cachedInputHitPer1M: null,
+    cachedInputHitPer1M: 0.17,
+    cachedInputWritePer1M: 0.33,
     batchMultiplier: null,
     pricingNotes:
-      "Groq does not publish cached-input or Batch API rates for this model.",
+      "Groq publishes a cached-input rate but no separate cache-write or Batch API rate; cache writes are modeled at standard input price.",
     sourceUrl: PROVIDERS.groq.pricingUrl,
+    tierEvidenceUrl: "https://console.groq.com/docs/model/openai/gpt-oss-120b",
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
@@ -338,11 +412,13 @@ export const MODEL_PRICING: ModelPricing[] = [
     qualityTier: "mid",
     inputPer1M: 0.17,
     outputPer1M: 0.36,
-    cachedInputHitPer1M: null,
+    cachedInputHitPer1M: 0.09,
+    cachedInputWritePer1M: 0.17,
     batchMultiplier: null,
     pricingNotes:
-      "Groq does not publish cached-input or Batch API rates for this model.",
+      "Groq publishes a cached-input rate but no separate cache-write or Batch API rate; cache writes are modeled at standard input price.",
     sourceUrl: PROVIDERS.groq.pricingUrl,
+    tierEvidenceUrl: "https://console.groq.com/docs/model/openai/gpt-oss-20b",
     checkedDate: PRICING_CHECKED_DATE,
   },
 ];

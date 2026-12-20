@@ -10,10 +10,11 @@ import {
 export const METERLINE_COMMITTED_DISCOUNT_RATE = 0.2; // Flat 20% off list price (stated assumption)
 export const METERLINE_CTA_THRESHOLD_MONTHLY = 1000; // Surface Meterline prominently above $1,000/mo saved
 export const ALREADY_EFFICIENT_THRESHOLD_MONTHLY = 50; // Honest "already efficient" state under $50/mo saved
+export const ASSUMED_CACHE_USES_PER_WRITE = 10; // One write followed by nine cache reads.
 
 /**
- * Assumed share of "easy" requests that can be routed to a small/light model
- * when the primary model remains frontier or mid-tier.
+ * Planning estimates for the share of requests simple enough to route to a
+ * light model. These are assumptions, not measured per-customer traffic shares.
  */
 export const DEFAULT_ROUTING_EASY_SHARE_BY_TASK: Record<TaskType, number> = {
   chat: 0.3, // Simple greetings, FAQs, and routing clarifications
@@ -108,7 +109,11 @@ export interface CostEngineReport {
     annualSavingsWithMeterline: number;
     levers: LeverBreakdown;
   };
-  status: "high-savings" | "moderate-savings" | "already-efficient";
+  status:
+    | "high-savings"
+    | "moderate-savings"
+    | "already-efficient"
+    | "higher-cost-required";
   shouldSurfaceMeterline: boolean;
   appliedOrderRationale: string;
 }
@@ -120,6 +125,32 @@ function clamp01(value: number): number {
 
 function roundCurrency(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+// Carry sub-cent rounding through the applied stages so displayed levers reconcile.
+function roundLeverBreakdown(levers: LeverBreakdown): LeverBreakdown {
+  let roundingRemainder = 0;
+  const rounded: LeverBreakdown = {
+    downgrade: 0,
+    caching: 0,
+    batch: 0,
+    routing: 0,
+    committedCapacity: 0,
+  };
+
+  for (const lever of [
+    "downgrade",
+    "routing",
+    "caching",
+    "batch",
+    "committedCapacity",
+  ] as const) {
+    const adjustedValue = levers[lever] + roundingRemainder;
+    rounded[lever] = roundCurrency(adjustedValue);
+    roundingRemainder = adjustedValue - rounded[lever];
+  }
+
+  return rounded;
 }
 
 export function calculateStandardMonthlyCost(
@@ -134,11 +165,61 @@ export function calculateStandardMonthlyCost(
   return inputTokensM * model.inputPer1M + outputTokensM * model.outputPer1M;
 }
 
+interface OptimizedModelCost {
+  cachingSavings: number;
+  batchSavings: number;
+  costAfterBatch: number;
+}
+
+function calculateOptimizedModelCost(
+  model: ModelPricing,
+  inputTokensM: number,
+  outputTokensM: number,
+  prefixShare: number,
+  batchShare: number,
+): OptimizedModelCost {
+  const standardInputCost = inputTokensM * model.inputPer1M;
+  const outputCost = outputTokensM * model.outputPer1M;
+  const baseCost = standardInputCost + outputCost;
+
+  let cachingSavings = 0;
+  if (
+    prefixShare > 0 &&
+    model.cachedInputHitPer1M !== null &&
+    model.cachedInputWritePer1M !== null
+  ) {
+    const usesPerWrite = ASSUMED_CACHE_USES_PER_WRITE;
+    const effectiveCachedRate =
+      (model.cachedInputWritePer1M +
+        model.cachedInputHitPer1M * (usesPerWrite - 1)) /
+      usesPerWrite;
+    const repeatedPrefixTokensM = inputTokensM * prefixShare;
+    cachingSavings =
+      repeatedPrefixTokensM * (model.inputPer1M - effectiveCachedRate);
+  }
+
+  const costAfterCaching = Math.max(0, baseCost - cachingSavings);
+  const batchSavings =
+    batchShare > 0 &&
+    model.batchMultiplier !== null &&
+    model.batchMultiplier < 1
+      ? costAfterCaching * batchShare * (1 - model.batchMultiplier)
+      : 0;
+
+  return {
+    cachingSavings,
+    batchSavings,
+    costAfterBatch: Math.max(0, costAfterCaching - batchSavings),
+  };
+}
+
 function getCheapestLightModel(
   taskType: TaskType,
   requestsPerMonth: number,
   avgInputTokens: number,
   avgOutputTokens: number,
+  prefixShare: number,
+  batchShare: number,
 ): ModelPricing | undefined {
   const lightModels = MODEL_PRICING.filter(
     (m) =>
@@ -146,20 +227,26 @@ function getCheapestLightModel(
   );
   if (lightModels.length === 0) return undefined;
 
+  const inputTokensM =
+    (requestsPerMonth * avgInputTokens) / 1_000_000;
+  const outputTokensM =
+    (requestsPerMonth * avgOutputTokens) / 1_000_000;
   return [...lightModels].sort(
     (a, b) =>
-      calculateStandardMonthlyCost(
+      calculateOptimizedModelCost(
         a,
-        requestsPerMonth,
-        avgInputTokens,
-        avgOutputTokens,
-      ) -
-      calculateStandardMonthlyCost(
+        inputTokensM,
+        outputTokensM,
+        prefixShare,
+        batchShare,
+      ).costAfterBatch -
+      calculateOptimizedModelCost(
         b,
-        requestsPerMonth,
-        avgInputTokens,
-        avgOutputTokens,
-      ),
+        inputTokensM,
+        outputTokensM,
+        prefixShare,
+        batchShare,
+      ).costAfterBatch,
   )[0];
 }
 
@@ -206,7 +293,7 @@ export function calculateLineCost(line: WorkloadLineInput): WorkloadLineResult {
     avgOut,
   );
 
-  // Step 2: Model downgrade — cheapest qualifying model meeting task & quality requirement
+  // Step 2: Choose the cheapest model meeting the task and quality requirement.
   const qualifyingModels = getQualifyingModels(
     line.taskType,
     line.qualityRequirement,
@@ -216,7 +303,12 @@ export function calculateLineCost(line: WorkloadLineInput): WorkloadLineResult {
       calculateStandardMonthlyCost(b, reqs, avgIn, avgOut),
   );
 
-  const cheapestQualifying = qualifyingModels[0] ?? currentModel;
+  const cheapestQualifying = qualifyingModels[0];
+  if (!cheapestQualifying) {
+    throw new Error(
+      `No model meets the "${line.qualityRequirement}" requirement for ${line.taskType}.`,
+    );
+  }
   const cheapestCost = calculateStandardMonthlyCost(
     cheapestQualifying,
     reqs,
@@ -224,48 +316,19 @@ export function calculateLineCost(line: WorkloadLineInput): WorkloadLineResult {
     avgOut,
   );
 
-  // Never "downgrade" to a more expensive model than the user already runs
-  const recommendedModel =
-    cheapestCost < currentMonthlyCost ? cheapestQualifying : currentModel;
+  const recommendedModel = cheapestQualifying;
+  const downgradeSavings = currentMonthlyCost - cheapestCost;
 
-  const costAfterDowngrade = Math.min(currentMonthlyCost, cheapestCost);
-  const downgradeSavings = Math.max(0, currentMonthlyCost - costAfterDowngrade);
+  // Caching and batch pricing apply only to the selected target and any routed model.
+  const recommendedModelCost = calculateOptimizedModelCost(
+    recommendedModel,
+    inputTokensM,
+    outputTokensM,
+    prefixShare,
+    batchShare,
+  );
 
-  // Step 3: Prompt caching — applied ONLY to the recommended model's repeated input prefix
-  let cachingSavings = 0;
-  if (
-    prefixShare > 0 &&
-    recommendedModel.cachedInputHitPer1M !== null &&
-    recommendedModel.cachedInputHitPer1M < recommendedModel.inputPer1M
-  ) {
-    const cachedInputTokensM = inputTokensM * prefixShare;
-    cachingSavings =
-      cachedInputTokensM *
-      (recommendedModel.inputPer1M - recommendedModel.cachedInputHitPer1M);
-  }
-  const costAfterCaching = Math.max(0, costAfterDowngrade - cachingSavings);
-
-  // Step 4: Batch pricing — applied to remaining uncached input + output on async-eligible share
-  let batchSavings = 0;
-  if (
-    batchShare > 0 &&
-    recommendedModel.batchMultiplier !== null &&
-    recommendedModel.batchMultiplier < 1
-  ) {
-    const discountRate = 1 - recommendedModel.batchMultiplier;
-    const uncachedInputCost =
-      inputTokensM * (1 - prefixShare) * recommendedModel.inputPer1M +
-      (recommendedModel.cachedInputHitPer1M !== null
-        ? inputTokensM * prefixShare * recommendedModel.cachedInputHitPer1M
-        : inputTokensM * prefixShare * recommendedModel.inputPer1M);
-    const remainingOutputCost = outputTokensM * recommendedModel.outputPer1M;
-    batchSavings =
-      (uncachedInputCost + remainingOutputCost) * batchShare * discountRate;
-  }
-  const costAfterBatch = Math.max(0, costAfterCaching - batchSavings);
-
-  // Step 5: Routing — send a conservative share of easy requests to the cheapest verified light model
-  // Only applies when the recommended model is NOT already light tier (avoids double-counting).
+  // Step 3: Split list-price traffic; frontier-locked workloads stay on the target.
   const recommendedTier = getModelQualityTier(
     recommendedModel.id,
     line.taskType,
@@ -277,45 +340,80 @@ export function calculateLineCost(line: WorkloadLineInput): WorkloadLineResult {
 
   let routingSavings = 0;
   let routedModelName: string | null = null;
+  let routedModelCost: OptimizedModelCost | undefined;
+  let routedModelStandardCost = 0;
   let routingRationale =
     "Routing skipped because the recommended model is already in the light tier.";
 
-  if (recommendedTier !== "light" && assumedEasyShare > 0) {
+  // This planning split lets only the assumed easy share use a light model.
+  // It is not a measured quality guarantee; frontier-locked workloads opt out.
+  if (
+    recommendedTier !== "light" &&
+    assumedEasyShare > 0 &&
+    line.qualityRequirement !== "must stay frontier"
+  ) {
     const lightCandidate = getCheapestLightModel(
       line.taskType,
       reqs,
       avgIn,
       avgOut,
+      prefixShare,
+      batchShare,
     );
     if (lightCandidate) {
-      const lightCostFull = calculateStandardMonthlyCost(
+      const lightCandidateCost = calculateOptimizedModelCost(
         lightCandidate,
-        reqs,
-        avgIn,
-        avgOut,
+        inputTokensM,
+        outputTokensM,
+        prefixShare,
+        batchShare,
       );
 
-      if (lightCostFull < costAfterBatch) {
-        routingSavings = (costAfterBatch - lightCostFull) * assumedEasyShare;
+      if (
+        lightCandidateCost.costAfterBatch <
+        recommendedModelCost.costAfterBatch
+      ) {
+        routedModelStandardCost = calculateStandardMonthlyCost(
+          lightCandidate,
+          reqs,
+          avgIn,
+          avgOut,
+        );
+        routingSavings =
+          (cheapestCost - routedModelStandardCost) * assumedEasyShare;
+        routedModelCost = lightCandidateCost;
         routedModelName = lightCandidate.name;
         routingRationale = `Assumes ${Math.round(
           assumedEasyShare * 100,
         )}% of easy ${line.taskType} requests route to ${lightCandidate.name} while ${Math.round(
           (1 - assumedEasyShare) * 100,
-        )}% stay on ${recommendedModel.name}.`;
+        )}% stay on ${recommendedModel.name}; both sides include their own cache and batch pricing.`;
       } else {
         routingRationale =
-          "No cheaper verified light model improves upon the post-caching/batch rate.";
+          "No verified light model is cheaper after its own cache and batch pricing.";
       }
     }
+  } else if (line.qualityRequirement === "must stay frontier") {
+    routingRationale =
+      "Routing is disabled because this workload requires frontier quality for every request.";
+  } else if (recommendedTier === "light") {
+    routingRationale =
+      "Routing skipped because the recommended model is already in the light tier.";
   } else if (assumedEasyShare === 0) {
-    routingRationale = `Routing disabled for ${line.taskType} workloads to avoid compounding errors across multi-step tool calls.`;
+    routingRationale = `Routing is disabled for ${line.taskType} workloads to avoid compounding errors across multi-step tool calls.`;
   }
 
-  const optimizedMonthlyCostBeforeMeterline = Math.max(
-    0,
-    costAfterBatch - routingSavings,
-  );
+  const appliedEasyShare = routedModelName ? assumedEasyShare : 0;
+  const targetShare = 1 - appliedEasyShare;
+  const cachingSavings =
+    recommendedModelCost.cachingSavings * targetShare +
+    (routedModelCost?.cachingSavings ?? 0) * appliedEasyShare;
+  const batchSavings =
+    recommendedModelCost.batchSavings * targetShare +
+    (routedModelCost?.batchSavings ?? 0) * appliedEasyShare;
+  const optimizedMonthlyCostBeforeMeterline =
+    recommendedModelCost.costAfterBatch * targetShare +
+    (routedModelCost?.costAfterBatch ?? 0) * appliedEasyShare;
 
   const committedCapacitySavings =
     optimizedMonthlyCostBeforeMeterline * METERLINE_COMMITTED_DISCOUNT_RATE;
@@ -324,14 +422,10 @@ export function calculateLineCost(line: WorkloadLineInput): WorkloadLineResult {
     optimizedMonthlyCostBeforeMeterline - committedCapacitySavings,
   );
 
-  const monthlySavingsBeforeMeterline = Math.max(
-    0,
-    currentMonthlyCost - optimizedMonthlyCostBeforeMeterline,
-  );
-  const monthlySavingsWithMeterline = Math.max(
-    0,
-    currentMonthlyCost - optimizedMonthlyCostWithMeterline,
-  );
+  const monthlySavingsBeforeMeterline =
+    currentMonthlyCost - optimizedMonthlyCostBeforeMeterline;
+  const monthlySavingsWithMeterline =
+    currentMonthlyCost - optimizedMonthlyCostWithMeterline;
 
   const topThreeOptions: ModelOptionComparison[] = qualifyingModels
     .slice(0, 3)
@@ -349,7 +443,7 @@ export function calculateLineCost(line: WorkloadLineInput): WorkloadLineResult {
         qualityTier: getModelQualityTier(model.id, line.taskType),
         monthlyCost: roundCurrency(monthlyCost),
         monthlySavingsVsCurrent: roundCurrency(
-          Math.max(0, currentMonthlyCost - monthlyCost),
+          currentMonthlyCost - monthlyCost,
         ),
         tradeoffNote: buildTradeoffNote(model, currentModel, line.taskType),
         needsManualCheck: Boolean(model.needsManualCheck),
@@ -359,7 +453,9 @@ export function calculateLineCost(line: WorkloadLineInput): WorkloadLineResult {
   const reason =
     downgradeSavings > 0
       ? `Switching from ${currentModel.name} to ${recommendedModel.name} keeps ${line.taskType} within your "${line.qualityRequirement}" tier while saving $${roundCurrency(downgradeSavings).toFixed(2)}/mo before caching, batch, and routing.`
-      : `${currentModel.name} is already the lowest-cost qualifying model for ${line.taskType} at "${line.qualityRequirement}"; savings come strictly from caching, batching, routing, or committed capacity.`;
+      : downgradeSavings < 0
+        ? `Switching from ${currentModel.name} to ${recommendedModel.name} is required to meet "${line.qualityRequirement}" for ${line.taskType}; the model change adds $${roundCurrency(-downgradeSavings).toFixed(2)}/mo before caching, batch, and routing.`
+        : `${currentModel.name} is already the lowest-cost qualifying model for ${line.taskType} at "${line.qualityRequirement}"; savings come from caching, batching, routing, or committed capacity.`;
 
   return {
     lineId: line.id,
@@ -390,29 +486,30 @@ export function calculateLineCost(line: WorkloadLineInput): WorkloadLineResult {
     monthlySavingsBeforeMeterline: roundCurrency(monthlySavingsBeforeMeterline),
     monthlySavingsWithMeterline: roundCurrency(monthlySavingsWithMeterline),
     annualSavingsWithMeterline: roundCurrency(monthlySavingsWithMeterline * 12),
-    levers: {
-      downgrade: roundCurrency(downgradeSavings),
-      caching: roundCurrency(cachingSavings),
-      batch: roundCurrency(batchSavings),
-      routing: roundCurrency(routingSavings),
-      committedCapacity: roundCurrency(committedCapacitySavings),
-    },
+    levers: roundLeverBreakdown({
+      downgrade: downgradeSavings,
+      caching: cachingSavings,
+      batch: batchSavings,
+      routing: routingSavings,
+      committedCapacity: committedCapacitySavings,
+    }),
     routingAssumption: {
-      easyShare: recommendedTier === "light" ? 0 : assumedEasyShare,
+      easyShare: appliedEasyShare,
       routedModelName,
       rationale: routingRationale,
     },
     reason,
     topThreeOptions,
     isAlreadyEfficient:
+      monthlySavingsWithMeterline >= 0 &&
       monthlySavingsWithMeterline < ALREADY_EFFICIENT_THRESHOLD_MONTHLY,
     appliedOrder: [
       "1. Baseline current model list price",
-      "2. Model downgrade (cheapest qualifying tier)",
-      "3. Prompt caching on recommended model's repeated prefix",
-      "4. Batch pricing on async-eligible share",
-      "5. Routing easy requests to a light model (if still mid/frontier)",
-      "6. Meterline flat 20% committed-capacity discount",
+      "2. Select the cheapest model meeting the quality requirement",
+      "3. Split the assumed easy-request share to a light model",
+      "4. Apply each model's assumed cache writes and reads",
+      "5. Apply batch discount to the eligible share on each model",
+      "6. Apply Meterline's flat 20% discount to remaining spend",
     ],
   };
 }
@@ -472,18 +569,15 @@ export function calculateWorkloadReport(
   totals.annualSavingsWithMeterline = roundCurrency(
     totals.annualSavingsWithMeterline,
   );
-  totals.levers.downgrade = roundCurrency(totals.levers.downgrade);
-  totals.levers.caching = roundCurrency(totals.levers.caching);
-  totals.levers.batch = roundCurrency(totals.levers.batch);
-  totals.levers.routing = roundCurrency(totals.levers.routing);
-  totals.levers.committedCapacity = roundCurrency(
-    totals.levers.committedCapacity,
-  );
+  totals.levers = roundLeverBreakdown(totals.levers);
 
   const shouldSurfaceMeterline =
     totals.monthlySavingsWithMeterline >= METERLINE_CTA_THRESHOLD_MONTHLY;
   const status: CostEngineReport["status"] =
-    totals.monthlySavingsWithMeterline < ALREADY_EFFICIENT_THRESHOLD_MONTHLY
+    totals.monthlySavingsWithMeterline < 0
+      ? "higher-cost-required"
+      : totals.monthlySavingsWithMeterline <
+          ALREADY_EFFICIENT_THRESHOLD_MONTHLY
       ? "already-efficient"
       : shouldSurfaceMeterline
         ? "high-savings"
@@ -495,6 +589,6 @@ export function calculateWorkloadReport(
     status,
     shouldSurfaceMeterline,
     appliedOrderRationale:
-      "Levers are applied sequentially on the remaining monthly spend so nothing is double-counted: model downgrade runs first, prompt caching and batch discounts run only on the recommended target model, routing applies only when the target model is still mid/frontier, and Meterline's flat 20% committed-capacity discount applies last to the remaining list-price spend.",
+      "The engine first selects the lowest-cost model that satisfies the requested quality tier; if this is an upgrade, the model-change lever is negative. It then splits the assumed easy-request share at list rates, applies cache economics separately to the target and routed model branches (assuming one cache write followed by nine reads per ten uses), applies each branch's published batch multiplier only to its eligible post-cache share, and applies Meterline's flat 20% committed-capacity discount to the remaining spend. Each lever is the difference between adjacent stages, so savings are sequential and do not overlap. Routing is an estimate for non-frontier-locked workloads; set its override to zero when every request must use the target model.",
   };
 }
