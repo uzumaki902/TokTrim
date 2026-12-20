@@ -71,6 +71,7 @@ describe("POST /api/intake", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("returns 400 for invalid and overlong workload descriptions", async () => {
@@ -112,6 +113,77 @@ describe("POST /api/intake", () => {
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({
       code: "INVALID_AI_OUTPUT",
+      fallback: "manual",
+    });
+  });
+
+  it("returns a manual fallback when Gemini JSON fails schema validation", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      makeGeminiResponse(JSON.stringify({ lines: [{ ...validLine, requestsPerMonth: -1 }] })),
+    );
+
+    const response = await POST(makeRequest({ text: "A support chatbot" }));
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({
+      code: "INVALID_AI_OUTPUT",
+      fallback: "manual",
+    });
+  });
+
+  it("returns a safe manual fallback on upstream HTTP errors", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response("private key and upstream stack trace", { status: 500 }),
+    );
+
+    const response = await POST(makeRequest({ text: "A support chatbot" }));
+    const body = await response.text();
+
+    expect(response.status).toBe(502);
+    expect(body).toContain("AI_PROVIDER_ERROR");
+    expect(body).toContain('"fallback":"manual"');
+    expect(body).not.toContain("private key");
+    expect(body).not.toContain("stack trace");
+  });
+
+  it("returns a safe manual fallback on network failures", async () => {
+    vi.mocked(fetch).mockRejectedValue(
+      new Error("network error containing private key"),
+    );
+
+    const response = await POST(makeRequest({ text: "A support chatbot" }));
+    const body = await response.text();
+
+    expect(response.status).toBe(502);
+    expect(body).toContain("AI_UNAVAILABLE");
+    expect(body).toContain('"fallback":"manual"');
+    expect(body).not.toContain("private key");
+  });
+
+  it("returns AI_TIMEOUT when the upstream request exceeds its deadline", async () => {
+    vi.useFakeTimers();
+    vi.mocked(fetch).mockImplementation(async (_input, init) => {
+      const response = new Response("{}");
+      vi.spyOn(response, "json").mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            init?.signal?.addEventListener(
+              "abort",
+              () => reject(new DOMException("Aborted", "AbortError")),
+              { once: true },
+            );
+          }),
+      );
+      return response;
+    });
+
+    const pendingResponse = POST(makeRequest({ text: "A support chatbot" }));
+    await vi.advanceTimersByTimeAsync(15_000);
+    const response = await pendingResponse;
+
+    expect(response.status).toBe(504);
+    expect(await response.json()).toMatchObject({
+      code: "AI_TIMEOUT",
       fallback: "manual",
     });
   });

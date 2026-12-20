@@ -30,6 +30,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function getSafeIntakeErrorMessage(payload: unknown): string {
+  const code = isRecord(payload) ? payload.code : undefined;
+  switch (code) {
+    case "AI_DISABLED":
+      return "AI intake is disabled or not configured.";
+    case "AI_TIMEOUT":
+      return "AI intake timed out.";
+    case "AI_UNAVAILABLE":
+      return "AI intake could not reach the service.";
+    case "AI_PROVIDER_ERROR":
+      return "The AI service could not process this workload.";
+    case "INVALID_AI_RESPONSE":
+    case "INVALID_AI_OUTPUT":
+      return "The AI service returned workload data that could not be validated.";
+    case "RATE_LIMITED":
+      return "AI intake is temporarily rate-limited. Please try again later.";
+    case "DAILY_SPEND_CAP_REACHED":
+      return "AI intake has reached its daily spending limit.";
+    case "SPEND_LEDGER_UNAVAILABLE":
+    case "GUARDRAILS_UNAVAILABLE":
+      return "AI intake safety limits are temporarily unavailable.";
+    case "MODEL_PRICING_UNAVAILABLE":
+      return "AI intake is unavailable for the configured model.";
+    case "INVALID_REQUEST":
+      return "The workload description could not be submitted.";
+    default:
+      return "AI intake is temporarily unavailable.";
+  }
+}
+
+function manualFallbackMessage(message: string): string {
+  return `${message} Your existing workload has not been changed. You can continue editing it manually below.`;
+}
+
 export default function Home() {
   const formRef = useRef<WorkloadFormHandle>(null);
   const [submittedLines, setSubmittedLines] =
@@ -65,22 +99,19 @@ export default function Home() {
       } catch {
         setIntakeFeedback({
           kind: "error",
-          message:
-            "AI intake returned an unreadable response. You can still enter or edit the workload manually below.",
+          message: manualFallbackMessage(
+            "AI intake returned an unreadable response.",
+          ),
         });
         return;
       }
 
       if (!response.ok) {
-        const errorMessage =
-          isRecord(payload) && typeof payload.error === "string"
-            ? payload.error
-            : "AI intake is unavailable.";
-        const manualFallback =
-          isRecord(payload) && payload.fallback === "manual";
         setIntakeFeedback({
           kind: "error",
-          message: `${errorMessage}${manualFallback ? " You can still enter or edit the workload manually below." : ""}`,
+          message: manualFallbackMessage(
+            getSafeIntakeErrorMessage(payload),
+          ),
         });
         return;
       }
@@ -89,8 +120,9 @@ export default function Home() {
       if (!responseText) {
         setIntakeFeedback({
           kind: "error",
-          message:
-            "AI intake returned invalid data. You can still enter or edit the workload manually below.",
+          message: manualFallbackMessage(
+            "AI intake returned invalid data.",
+          ),
         });
         return;
       }
@@ -98,8 +130,9 @@ export default function Home() {
       if (!parsed.ok) {
         setIntakeFeedback({
           kind: "error",
-          message:
-            "AI intake returned invalid workload data. You can still enter or edit the workload manually below.",
+          message: manualFallbackMessage(
+            "AI intake returned workload data that could not be validated.",
+          ),
         });
         return;
       }
@@ -107,8 +140,9 @@ export default function Home() {
       if (!formRef.current) {
         setIntakeFeedback({
           kind: "error",
-          message:
-            "The workload form is not ready. You can still enter the workload manually below.",
+          message: manualFallbackMessage(
+            "The workload form is not ready.",
+          ),
         });
         return;
       }
@@ -123,8 +157,9 @@ export default function Home() {
     } catch {
       setIntakeFeedback({
         kind: "error",
-        message:
-          "AI intake could not be reached. You can still enter or edit the workload manually below.",
+        message: manualFallbackMessage(
+          "AI intake could not be reached.",
+        ),
       });
     } finally {
       setIsParsingIntake(false);

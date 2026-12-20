@@ -196,7 +196,12 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(
       {
         code,
-        error: guardrailResult.message ?? "Intake safety limit was not met.",
+        error:
+          code === "RATE_LIMITED"
+            ? "AI intake is rate-limited. Wait before trying again, or use the manual form."
+            : code === "DAILY_SPEND_CAP_REACHED"
+              ? "AI intake has reached its daily spending limit. Use the manual form."
+              : "AI intake safety limits are unavailable. Use the manual form.",
         fallback: "manual",
       },
       {
@@ -241,6 +246,7 @@ export async function POST(request: Request): Promise<Response> {
     });
   } catch {
     if (controller.signal.aborted) {
+      clearTimeout(timeout);
       return jsonError(
         504,
         "AI_TIMEOUT",
@@ -248,17 +254,17 @@ export async function POST(request: Request): Promise<Response> {
         "manual",
       );
     }
+    clearTimeout(timeout);
     return jsonError(
       502,
       "AI_UNAVAILABLE",
       "Gemini could not be reached. Enter the workload manually.",
       "manual",
     );
-  } finally {
-    clearTimeout(timeout);
   }
 
   if (!geminiResponse.ok) {
+    clearTimeout(timeout);
     return jsonError(
       502,
       "AI_PROVIDER_ERROR",
@@ -271,6 +277,16 @@ export async function POST(request: Request): Promise<Response> {
   try {
     geminiPayload = await geminiResponse.json();
   } catch {
+    if (controller.signal.aborted) {
+      clearTimeout(timeout);
+      return jsonError(
+        504,
+        "AI_TIMEOUT",
+        "Gemini intake timed out. Enter the workload manually.",
+        "manual",
+      );
+    }
+    clearTimeout(timeout);
     return jsonError(
       502,
       "INVALID_AI_RESPONSE",
@@ -281,6 +297,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const rawText = getCandidateText(geminiPayload);
   if (!rawText) {
+    clearTimeout(timeout);
     return jsonError(
       502,
       "INVALID_AI_RESPONSE",
@@ -291,6 +308,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const parsedOutput = parseAndValidateIntakeOutput(rawText);
   if (!parsedOutput.ok) {
+    clearTimeout(timeout);
     return jsonError(
       502,
       "INVALID_AI_OUTPUT",
@@ -299,5 +317,6 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  clearTimeout(timeout);
   return Response.json({ lines: parsedOutput.lines });
 }
