@@ -4,14 +4,14 @@ Last verified: `2026-12-20` (Asia/Kolkata).
 
 ## Automated tests
 
-The latest `npm test` run passed **32 tests across 5 files**:
+The latest `npm test` run passed **35 tests across 5 files**:
 
 | Test file | Tests | Coverage |
 | --- | ---: | --- |
-| `src/lib/cost-engine.test.ts` | 9 | Cost calculation, model qualification, caching, batching, routing, non-overlapping savings, committed-capacity discount, and test-local intake validation examples. |
+| `src/lib/cost-engine.test.ts` | 11 | Cost calculation, model qualification, caching, batching, routing, non-overlapping savings, committed-capacity discount, quality-floor upgrades, and test-local intake validation examples. |
 | `src/lib/workload-form.test.ts` | 11 | Workload normalization, validation/clamping helpers, versioned and legacy URL/storage payloads, corrupt/future payload rejection, storage access, and engine conversion. |
 | `src/lib/intake-schema.test.ts` | 6 | Intake request validation, parsed output validation, catalog model resolution, inferred-field handling, and malformed/out-of-range rejection. |
-| `src/lib/pricing.test.ts` | 4 | Catalog/tier ID parity, provider tier coverage, pricing metadata, and pricing-source documentation consistency. |
+| `src/lib/pricing.test.ts` | 5 | Catalog/tier ID parity, provider tier coverage, cited tier evidence, pricing metadata, and pricing-source documentation consistency. |
 | `src/lib/smoke.test.ts` | 2 | Node test environment, path aliases, and runtime dependencies. |
 
 `cost-engine.test.ts` has a small validator defined inside the test file; the
