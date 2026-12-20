@@ -1,31 +1,81 @@
-# TokTrim Automated Test Suite
+# TokTrim Test & Verification Record
 
-Last updated: `2026-12-17` (Asia/Kolkata).
+Last verified: `2026-12-20` (Asia/Kolkata).
 
-## Test Files & Coverage
+## Automated tests
 
-### `src/lib/cost-engine.test.ts` (9 tests)
+The latest `npm test` run passed **32 tests across 5 files**:
 
-Covers deterministic cost-engine math, quality-tier filtering, pricing levers, non-overlapping lever order, and plain-English intake schema validation:
+| Test file | Tests | Coverage |
+| --- | ---: | --- |
+| `src/lib/cost-engine.test.ts` | 9 | Cost calculation, model qualification, caching, batching, routing, non-overlapping savings, committed-capacity discount, and test-local intake validation examples. |
+| `src/lib/workload-form.test.ts` | 11 | Workload normalization, validation/clamping helpers, versioned and legacy URL/storage payloads, corrupt/future payload rejection, storage access, and engine conversion. |
+| `src/lib/intake-schema.test.ts` | 6 | Intake request validation, parsed output validation, catalog model resolution, inferred-field handling, and malformed/out-of-range rejection. |
+| `src/lib/pricing.test.ts` | 4 | Catalog/tier ID parity, provider tier coverage, pricing metadata, and pricing-source documentation consistency. |
+| `src/lib/smoke.test.ts` | 2 | Node test environment, path aliases, and runtime dependencies. |
 
-1. **Baseline current monthly spend:** Verifies standard monthly cost calculation from per-1M input/output token rates.
-2. **Model downgrade (`cheapest that works`):** Verifies downgrading from a frontier model reduces monthly spend while respecting task tier eligibility.
-3. **Quality lock (`must stay frontier`):** Verifies no cheaper model is chosen over the lowest-cost qualifying frontier model when `downgrade === 0`.
-4. **Prompt caching savings:** Verifies caching savings are computed from the repeated input prefix share and the recommended model's cached input rate.
-5. **Batch pricing savings:** Verifies batch discounts apply to the batch-eligible share of traffic.
-6. **Routing savings & guardrails:** Verifies easy-request routing applies to eligible tasks (like `chat`) and is disabled (`$0`) for `agentic/multi-step` workloads.
-7. **Non-overlapping levers & Meterline 20% discount:** Verifies that total lever savings never exceed baseline spend, routing does not double-count when already downgraded to a `light` model, and Meterline's flat 20% committed-capacity discount applies last to the remaining spend.
-8. **Valid intake schema validation:** Verifies well-formed structured workload lines pass schema validation.
-9. **Invalid LLM output rejection & manual fallback:** Verifies malformed or unknown-model intake payloads are rejected cleanly so the app can fall back to the manual form.
+`cost-engine.test.ts` has a small validator defined inside the test file; the
+production intake schema is tested separately in `intake-schema.test.ts`.
 
-### `src/lib/smoke.test.ts` (2 tests)
+The same verification sequence also passed:
 
-Smoke checks verifying core project exports and baseline sanity alongside the cost-engine suite.
+- `npm run lint` — ESLint exited successfully.
+- `npm run typecheck` — Next.js route type generation and `tsc --noEmit` succeeded.
+- `git diff --check` — passed.
 
-## How to Run the Tests
+Vitest emitted two non-blocking configuration notices: `vitest.config.ts` uses
+ESM syntax while being loaded as CommonJS with `configLoader: 'native'`, and
+`vite-tsconfig-paths` is detected even though Vite has native tsconfig-path
+support. These were warnings, not test failures.
 
-Run the full automated test suite via Vitest:
+## Real-browser workload-form checks
+
+The app was started with `npm run dev` using Next.js `16.5.2` and exercised in
+the integrated Playwright browser. These checks are manual browser checks, not
+part of the Vitest suite. All final scenario checks passed:
+
+- Added a third line and edited three independent lines with distinct provider,
+  model, task type, quality requirement, request/token values, and prefix/batch
+  shares.
+- Reload restored all three lines and values. The saved localStorage envelope
+  had schema version `1`, and the URL contained `?w=`.
+- Malformed localStorage JSON plus invalid `?w=not-valid` fell back to the two
+  sample workloads, cleared the invalid query value, and did not crash.
+- Empty, zero, and negative request drafts, plus a blank token draft, blocked
+  submission. Inline errors appeared and focus moved to the first invalid field;
+  the savings summary remained unsubmitted.
+- Fractional token input rounded to a whole number with a notice; a `125%`
+  prefix share was limited to `100%` with a notice.
+- Simulated localStorage write failure displayed the storage warning while
+  keeping URL saving available. Simulated `history.replaceState` failure
+  displayed the URL-sharing warning while keeping browser storage available.
+- Reset restored the two sample lines, removed the stored workload, and cleared
+  `?w=`.
+
+No console errors or uncaught page errors were observed during the completed
+browser scenarios. During test-script setup, one attempt stopped on an
+automation-context `ReferenceError: URL is not defined`; a separate initial
+History API simulation patched the prototype rather than the browser's own
+`history.replaceState` method and did not trigger the warning. Both harness
+issues were corrected, and the final runs above passed.
+
+Screenshots are saved in the gitignored directory `.next/browser-verification/`:
+
+- `step4-01-multiline.png`
+- `step4-02-corrupt-fallback.png`
+- `step4-03-invalid-submit.png`
+- `step4-03-empty-request.png`
+- `step4-04-reset.png`
+- `step4-05-storage-warning.png`
+- `step4-06-url-warning.png`
+
+No production build or deployment verification was run as part of this check.
+
+## Run automated tests
 
 ```bash
 npm test
+npm run lint
+npm run typecheck
+git diff --check
 ```

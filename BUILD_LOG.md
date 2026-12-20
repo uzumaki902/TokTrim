@@ -39,3 +39,13 @@ git commit -m "docs: add day 3 build log entry"
 **Learned:** Keeping LLM intake parsing and schema validation strictly isolated from `cost-engine.ts` makes it easier to reject malformed or out-of-range model output before any deterministic cost math runs.
 **Stuck on:** Ran out of time before midnight, so unit tests for `intake-schema.ts`, the persistent rate-limit/`$5/day` spend-ledger wiring, `PROMPTS.md`, browser reload/corruption checks on `WorkloadForm`, and the results dashboard all rolled over.
 **Tomorrow:** Add `src/lib/intake-schema.test.ts`, wire persistent rate limiting and the `$5/day` LLM spend cap into `/api/intake` and lead capture, finish the results dashboard and remaining docs/CI/deployment, and submit before the 11:59 PM IST deadline.
+
+## Verification update — 2026-12-20
+
+**Git history checked:** The current `HEAD` is `471af1a` (`feat(workload-form): version persistence envelopes and warn on storage limits`), following `a908a38` (numeric draft validation and notices) and `23bdefb` (pricing catalog/tier alignment). These implementation commits were already present; this verification update did not change application code.
+
+**Browser verification:** Started the local Next.js 16.5.2 development server and exercised the real workload form with the integrated Playwright browser. Passed multi-line add/edit and distinct values across Google, DeepSeek, and Mistral; reload restoration from version-1 localStorage and `?w=`; malformed storage plus invalid-URL fallback to the two sample lines; empty, zero, and negative request plus blank-token submission blocking and focus; numeric rounding and percentage-clamping notices; simulated localStorage and History API failures with their non-blocking warnings; and Reset clearing stored data and `?w=`. No console or uncaught page errors were observed in the completed scenarios. Screenshots are in the gitignored `.next/browser-verification/` folder; detailed outcomes are recorded in `TESTS.md`.
+
+**Automated checks:** `npm test` passed 32 tests across 5 files; `npm run lint`, `npm run typecheck` (including Next.js type generation), and `git diff --check` all exited successfully. Vitest still prints non-blocking configuration notices about ESM syntax in `vitest.config.ts` under the CommonJS/native loader and the detected `vite-tsconfig-paths` plugin.
+
+**Verification caveats:** One initial browser automation attempt stopped because the tool's outer context did not define `URL`; a later History API simulation patched the prototype instead of the browser's own method. These were test-harness issues, not application errors. The corrected browser checks passed. No production build or deployment check was run.
