@@ -1,4 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const guardrailStoreMocks = vi.hoisted(() => ({
+  getIntakeGuardrailStores: vi.fn(),
+}));
+
+vi.mock("@/lib/intake-stores", () => ({
+  getIntakeGuardrailStores: guardrailStoreMocks.getIntakeGuardrailStores,
+}));
+
 import { POST } from "./route";
 
 const validLine = {
@@ -32,10 +41,31 @@ function makeGeminiResponse(text: string): Response {
   );
 }
 
+function allowGuardrails() {
+  const stores = {
+    rateLimitStore: {
+      consume: vi.fn().mockResolvedValue({
+        allowed: true,
+        remaining: 9,
+        retryAfterSeconds: 60,
+      }),
+    },
+    spendLedgerStore: {
+      reserveSpend: vi.fn().mockResolvedValue({
+        allowed: true,
+        projectedSpendUsd: 0.01,
+      }),
+    },
+  };
+  guardrailStoreMocks.getIntakeGuardrailStores.mockReturnValue(stores);
+  return stores;
+}
+
 describe("POST /api/intake", () => {
   beforeEach(() => {
     vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
     vi.stubGlobal("fetch", vi.fn());
+    allowGuardrails();
   });
 
   afterEach(() => {
@@ -84,6 +114,74 @@ describe("POST /api/intake", () => {
       code: "INVALID_AI_OUTPUT",
       fallback: "manual",
     });
+  });
+
+  it("returns 429 before Gemini when the per-IP rate limit is reached", async () => {
+    const stores = allowGuardrails();
+    stores.rateLimitStore.consume.mockResolvedValue({
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: 23,
+    });
+
+    const response = await POST(makeRequest({ text: "A support chatbot" }));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("23");
+    expect(await response.json()).toMatchObject({
+      code: "RATE_LIMITED",
+      fallback: "manual",
+    });
+    expect(stores.spendLedgerStore.reserveSpend).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("returns 429 before Gemini when the daily spend cap is reached", async () => {
+    const stores = allowGuardrails();
+    stores.spendLedgerStore.reserveSpend.mockResolvedValue({
+      allowed: false,
+      projectedSpendUsd: 5.01,
+    });
+
+    const response = await POST(makeRequest({ text: "A support chatbot" }));
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({
+      code: "DAILY_SPEND_CAP_REACHED",
+      fallback: "manual",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("fails closed with manual fallback when the spend ledger is unavailable", async () => {
+    const stores = allowGuardrails();
+    guardrailStoreMocks.getIntakeGuardrailStores.mockReturnValue({
+      rateLimitStore: stores.rateLimitStore,
+    });
+
+    const response = await POST(makeRequest({ text: "A support chatbot" }));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      code: "SPEND_LEDGER_UNAVAILABLE",
+      fallback: "manual",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("fails closed without leaking errors when the rate-limit store throws", async () => {
+    const stores = allowGuardrails();
+    stores.rateLimitStore.consume.mockRejectedValue(
+      new Error("private Redis detail"),
+    );
+
+    const response = await POST(makeRequest({ text: "A support chatbot" }));
+    const body = await response.text();
+
+    expect(response.status).toBe(503);
+    expect(body).toContain("GUARDRAILS_UNAVAILABLE");
+    expect(body).not.toContain("private Redis detail");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("requests bounded JSON output and returns validated workload lines", async () => {

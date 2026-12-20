@@ -1,6 +1,9 @@
 import {
   DEFAULT_GEMINI_MAX_OUTPUT_TOKENS,
+  enforceIntakeGuardrails,
+  type IntakeGuardResult,
 } from "@/lib/intake-guardrails";
+import { getIntakeGuardrailStores } from "@/lib/intake-stores";
 import {
   INFERABLE_FIELDS,
   intakeRequestSchema,
@@ -137,6 +140,69 @@ export async function POST(request: Request): Promise<Response> {
       "AI_DISABLED",
       "AI intake is not configured. Enter the workload manually.",
       "manual",
+    );
+  }
+
+  const geminiPricing = MODEL_PRICING.find(
+    (model) => model.provider === "google" && model.id === GEMINI_MODEL,
+  );
+  if (!geminiPricing) {
+    return jsonError(
+      503,
+      "MODEL_PRICING_UNAVAILABLE",
+      "The configured Gemini model has no catalog pricing for the daily spend limit. Enter the workload manually.",
+      "manual",
+    );
+  }
+
+  let guardrailResult: IntakeGuardResult;
+  try {
+    const stores = getIntakeGuardrailStores();
+    guardrailResult = await enforceIntakeGuardrails({
+      headers: request.headers,
+      scope: "intake",
+      inputTextLength: parsedRequest.data.text.length,
+      systemPromptChars:
+        SYSTEM_INSTRUCTION.length +
+        JSON.stringify(GEMINI_RESPONSE_SCHEMA).length,
+      rates: {
+        inputUsdPer1MTokens: geminiPricing.inputPer1M,
+        outputUsdPer1MTokens: geminiPricing.outputPer1M,
+      },
+      rateLimitStore: stores.rateLimitStore,
+      spendLedgerStore: stores.spendLedgerStore,
+    });
+  } catch {
+    return jsonError(
+      503,
+      "GUARDRAILS_UNAVAILABLE",
+      "Intake safety limits could not be verified. Enter the workload manually.",
+      "manual",
+    );
+  }
+
+  if (!guardrailResult.ok) {
+    const code =
+      guardrailResult.reason === "rate_limited"
+        ? "RATE_LIMITED"
+        : guardrailResult.reason === "daily_cap_reached"
+          ? "DAILY_SPEND_CAP_REACHED"
+          : "SPEND_LEDGER_UNAVAILABLE";
+    const headers =
+      guardrailResult.retryAfterSeconds !== undefined
+        ? { "Retry-After": String(guardrailResult.retryAfterSeconds) }
+        : undefined;
+
+    return Response.json(
+      {
+        code,
+        error: guardrailResult.message ?? "Intake safety limit was not met.",
+        fallback: "manual",
+      },
+      {
+        status: guardrailResult.status,
+        headers,
+      },
     );
   }
 

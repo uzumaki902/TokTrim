@@ -8,14 +8,39 @@ Gemini JSON response schema and validates the returned JSON with
 
 ## Server configuration
 
-- `GEMINI_API_KEY` is the only required environment variable for AI intake.
-  Keep it in the server's `.env.local`; do not prefix it with `NEXT_PUBLIC_`.
+- `GEMINI_API_KEY` is the required Gemini credential. In local development it
+  is the only required variable; production also needs a configured Upstash
+  pair to enable calls. Keep the key server-side; do not prefix it with
+  `NEXT_PUBLIC_`.
 - `GEMINI_MODEL` is optional. When unset or blank, the route uses
-  `gemini-helium`.
+  `gemini-helium`. An override must match a Google model ID with a pricing
+  entry in `src/lib/pricing.ts`; otherwise the route fails closed before
+  making a Gemini request.
 - The request is limited to 2,000 characters, has a 15,000 ms timeout, and
   requests at most 1,024 output tokens.
 - Missing configuration, request timeout, provider errors, or invalid model
   output return a manual-fallback response.
+
+## Rate and spend guardrails
+
+- When both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set,
+  intake uses Upstash Redis. The Vercel KV aliases `KV_REST_API_URL` and
+  `KV_REST_API_TOKEN` are also accepted.
+- Upstash uses atomic Redis scripts for a per-IP fixed-window limit (10
+  requests per 60 seconds) and a shared UTC-day spend reservation capped at
+  `$5`. Rate-limit keys contain a SHA-256 hash of the scope and client IP.
+- Local development and tests use process-local in-memory stores when Upstash
+  is not configured. These stores are atomic within one process but are not
+  shared across processes or persistent across restarts.
+- In production, missing or incomplete Upstash configuration leaves the spend
+  ledger unavailable; the route fails closed with HTTP 503 and a manual
+  fallback instead of calling Gemini. Redis errors also fail closed.
+- The route reserves an estimated request cost before calling Gemini. The
+  estimate uses the selected catalog model's Google rates, the bounded output
+  token count, the prompt/schema size, and the existing approximate
+  four-characters-per-token estimator. Reservations are not refunded if the
+  provider request later fails, so the guardrail is conservative and is an
+  estimate rather than provider-billed usage reconciliation.
 
 ## System instruction
 
