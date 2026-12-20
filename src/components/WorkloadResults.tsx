@@ -2,6 +2,7 @@ import {
   ALREADY_EFFICIENT_THRESHOLD_MONTHLY,
   type CostEngineReport,
 } from "@/lib/cost-engine";
+import { SavingsLeverChart } from "./SavingsLeverChart";
 
 const USD_FORMATTER = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -116,6 +117,8 @@ export function WorkloadResults({ report }: WorkloadResultsProps) {
             Projected optimized spend includes the engine&apos;s modeled
             committed-capacity discount where applicable.
           </p>
+
+          <SavingsLeverChart levers={report.totals.levers} />
 
           <section
             aria-labelledby="workload-breakdown-heading"
@@ -262,16 +265,9 @@ export function WorkloadResults({ report }: WorkloadResultsProps) {
                 Explore Meterline for committed-capacity savings
               </h3>
               <p className="mt-1 text-sm text-emerald-900 dark:text-emerald-200">
-                The report attributes{" "}
-                <strong className="tabular-nums">
-                  {USD_FORMATTER.format(
-                    report.totals.levers.committedCapacity,
-                  )}
-                  /month
-                </strong>{" "}
-                to the assumed flat 20% committed-capacity discount. This
-                estimate is already included in the projected spend and
-                savings above. Ask Meterline about eligibility; availability
+                Ask Meterline about eligibility for the assumed flat 20%
+                committed-capacity discount shown separately above. It is
+                already included in projected spend and savings; availability
                 and terms are not guaranteed.
               </p>
             </aside>

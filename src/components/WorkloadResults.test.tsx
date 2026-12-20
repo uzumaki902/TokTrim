@@ -114,7 +114,7 @@ function makeReport(params: {
       monthlySavingsWithMeterline: params.monthlySavings,
       annualSavingsWithMeterline: params.annualSavings,
       levers: {
-        downgrade: 0,
+        downgrade: params.current - optimizedBeforeMeterline,
         caching: 0,
         batch: 0,
         routing: 0,
@@ -156,9 +156,11 @@ describe("WorkloadResults", () => {
     expect(screen.getByText("$2,000.00")).not.toBeNull();
     expect(screen.getByText("Explore Meterline for committed-capacity savings"))
       .not.toBeNull();
-    expect(screen.getByText("$100.00/month")).not.toBeNull();
+    expect(screen.getByText("Savings contribution by lever")).not.toBeNull();
+    expect(screen.getByText("Meterline committed capacity")).not.toBeNull();
+    expect(screen.getByText(/Do not add it again/)).not.toBeNull();
     expect(
-      screen.getByText(/already included in the projected spend and savings/),
+      screen.getByText(/included in projected spend and savings/),
     ).not.toBeNull();
     expect(screen.getByText("Customer support")).not.toBeNull();
     expect(screen.getByText("Current model")).not.toBeNull();
@@ -291,7 +293,7 @@ describe("WorkloadResults", () => {
         "Switching to GPT-4o is required to meet frontier quality.",
       ),
     ).not.toBeNull();
-    expect(screen.queryByText(/downgrade/i)).toBeNull();
+    expect(screen.queryByText(/downgrade the current model/i)).toBeNull();
   });
 
   it("honestly marks low savings and shows the inactive price-alert signup shell", async () => {
