@@ -1,4 +1,4 @@
-import { MODEL_PRICING, ModelPricing } from "./pricing";
+import { MODEL_PRICING, type ModelPricing, type ModelQualityTier } from "./pricing";
 
 export const TASK_TYPES = [
   "chat",
@@ -18,8 +18,7 @@ export const QUALITY_REQUIREMENTS = [
 ] as const;
 
 export type QualityRequirement = (typeof QUALITY_REQUIREMENTS)[number];
-
-export type QualityTier = "frontier" | "mid" | "light";
+export type QualityTier = ModelQualityTier;
 
 const TIER_RANK: Record<QualityTier, number> = {
   frontier: 3,
@@ -31,86 +30,65 @@ export interface TaskTierMapping {
   taskType: TaskType;
   benchmarkUrl: string;
   judgmentNote: string;
-  tiersByModelId: Record<string, QualityTier>;
+  tiersByModelId: Readonly<Record<string, QualityTier>>;
 }
 
-const DEFAULT_TIERS_BY_MODEL: Record<string, QualityTier> = {
-  "gpt-6.3-astra": "frontier",
-  "gpt-6.2-sol": "mid",
-  "gpt-6-luna": "light",
-  "claude-opus-5.5": "frontier",
-  "claude-sonnet-5.5": "mid",
-  "claude-haiku-5.5": "light",
-  "gemini-4-carbon": "frontier",
-  "gemini-4-neon": "mid",
-  "gemini-4-hydrogen": "light",
-  "mistral-large-4": "mid",
-  "mistral-medium-3.5": "mid",
-  "mistral-small-4": "light",
-  "ministral-3-3b": "light",
-  "deepseek-v4-pro": "frontier",
-  "deepseek-v4.1-flash": "mid",
-  "llama-3.3-70b-groq": "mid",
-  "llama-3.1-8b-groq": "light",
-};
+export const MODEL_QUALITY_TIERS_BY_ID: Readonly<Record<string, QualityTier>> =
+  Object.fromEntries(
+    MODEL_PRICING.map((model) => [model.id, model.qualityTier]),
+  );
+
+function createTaskTierMapping(
+  taskType: TaskType,
+  benchmarkUrl: string,
+  judgmentNote: string,
+): TaskTierMapping {
+  return {
+    taskType,
+    benchmarkUrl,
+    judgmentNote,
+    tiersByModelId: MODEL_QUALITY_TIERS_BY_ID,
+  };
+}
 
 export const TASK_TIER_MAPPINGS: Record<TaskType, TaskTierMapping> = {
-  chat: {
-    taskType: "chat",
-    benchmarkUrl: "https://huggingface.co/spaces/lmarena-ai/arena-leaderboard",
-    judgmentNote:
-      "Conversational quality tiers reflect general arena/preference rankings; custom system personas still require user evals.",
-    tiersByModelId: { ...DEFAULT_TIERS_BY_MODEL },
-  },
-  "classification/extraction": {
-    taskType: "classification/extraction",
-    benchmarkUrl: "https://huggingface.co/spaces/lmarena-ai/arena-leaderboard",
-    judgmentNote:
-      "Light models can handle narrow extraction/tagging when paired with strict output schema validation; complex nested schemas may need mid/frontier.",
-    tiersByModelId: { ...DEFAULT_TIERS_BY_MODEL },
-  },
-  summarisation: {
-    taskType: "summarisation",
-    benchmarkUrl: "https://huggingface.co/spaces/lmarena-ai/arena-leaderboard",
-    judgmentNote:
-      "Summary faithfulness on long or nuanced documents should be spot-checked against domain evals before downgrading to light models.",
-    tiersByModelId: { ...DEFAULT_TIERS_BY_MODEL },
-  },
-  "code generation": {
-    taskType: "code generation",
-    benchmarkUrl: "https://www.swebench.com/",
-    judgmentNote:
-      "Coding tiers weight SWE-bench / LiveCodeBench / Arena coding signals; light models are best limited to boilerplate or test-verified edits.",
-    tiersByModelId: {
-      ...DEFAULT_TIERS_BY_MODEL,
-      "mistral-large-4": "mid",
-      "mistral-medium-3.5": "mid",
-    },
-  },
-  "RAG/Q&A": {
-    taskType: "RAG/Q&A",
-    benchmarkUrl: "https://huggingface.co/spaces/lmarena-ai/arena-leaderboard",
-    judgmentNote:
-      "RAG accuracy depends heavily on retrieval quality and context grounding; downgrade recommendations assume citations/context are present.",
-    tiersByModelId: { ...DEFAULT_TIERS_BY_MODEL },
-  },
-  "agentic/multi-step": {
-    taskType: "agentic/multi-step",
-    benchmarkUrl: "https://swe-bench-live.github.io/",
-    judgmentNote:
-      "Multi-step tool loops compound error rates across turns; downgrading away from frontier/mid requires tool-call guardrails and retry limits.",
-    tiersByModelId: { ...DEFAULT_TIERS_BY_MODEL },
-  },
+  chat: createTaskTierMapping(
+    "chat",
+    "https://huggingface.co/spaces/lmarena-ai/arena-leaderboard",
+    "General chat tiers are a starting point; custom prompts still need user evaluations.",
+  ),
+  "classification/extraction": createTaskTierMapping(
+    "classification/extraction",
+    "https://huggingface.co/spaces/lmarena-ai/arena-leaderboard",
+    "Light models may suit narrow extraction when outputs are validated; complex schemas need evaluation.",
+  ),
+  summarisation: createTaskTierMapping(
+    "summarisation",
+    "https://huggingface.co/spaces/lmarena-ai/arena-leaderboard",
+    "Summary faithfulness on long or nuanced documents should be evaluated before downgrading.",
+  ),
+  "code generation": createTaskTierMapping(
+    "code generation",
+    "https://www.swebench.com/",
+    "Coding tiers are coarse; verify suggested changes with tests and workload-specific evaluations.",
+  ),
+  "RAG/Q&A": createTaskTierMapping(
+    "RAG/Q&A",
+    "https://huggingface.co/spaces/lmarena-ai/arena-leaderboard",
+    "RAG accuracy also depends on retrieval and grounding, which these model tiers do not measure.",
+  ),
+  "agentic/multi-step": createTaskTierMapping(
+    "agentic/multi-step",
+    "https://swe-bench-live.github.io/",
+    "Multi-step tool loops can compound errors; evaluate guardrails and retries before downgrading.",
+  ),
 };
 
 export function getModelQualityTier(
   modelId: string,
   taskType: TaskType,
 ): QualityTier {
-  const mapping = TASK_TIER_MAPPINGS[taskType];
-  return (
-    mapping?.tiersByModelId[modelId] ?? DEFAULT_TIERS_BY_MODEL[modelId] ?? "mid"
-  );
+  return TASK_TIER_MAPPINGS[taskType].tiersByModelId[modelId] ?? "mid";
 }
 
 export function getAllowedTiersForRequirement(

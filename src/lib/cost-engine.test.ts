@@ -164,11 +164,11 @@ test("2. downgrades to cheapest qualifying model respecting quality requirement"
   );
 });
 
-test("3. keeps frontier model when no cheaper frontier model qualifies", () => {
+test("3. keeps the cheapest frontier model when frontier is required", () => {
   const line: WorkloadLineInput = {
     id: "frontier-1",
     label: "Complex architecture reasoning",
-    modelId: "deepseek-v4-pro",
+    modelId: "openai/gpt-oss-120b",
     requestsPerMonth: 50_000,
     avgInputTokens: 4_000,
     avgOutputTokens: 1_000,
@@ -179,7 +179,7 @@ test("3. keeps frontier model when no cheaper frontier model qualifies", () => {
   };
 
   const result = calculateLineCost(line);
-  assert.equal(result.recommendedModel.id, "deepseek-v4-pro");
+  assert.equal(result.recommendedModel.id, "openai/gpt-oss-120b");
   assert.equal(result.levers.downgrade, 0);
 });
 
@@ -212,14 +212,14 @@ test("5. computes batch pricing savings on async-eligible share", () => {
     avgInputTokens: 1_000, // 100M input -> $10
     avgOutputTokens: 1_000, // 100M output -> $50; baseline = $60
     taskType: "classification/extraction",
-    qualityRequirement: "must stay frontier", // stays on gpt-6-luna (batchMultiplier: 0.6 -> 40% off)
+    qualityRequirement: "must stay frontier", // stays on gpt-6-luna (batchMultiplier: 0.5 -> 50% off)
     repeatedPrefixShare: 0,
-    batchShare: 0.5, // 50% of $60 = $30 batch-eligible * 0.4 discount = $12.00
+    batchShare: 0.5, // 50% of $60 = $30 batch-eligible * 0.5 discount = $15.00
   };
 
   const result = calculateLineCost(line);
   assert.equal(result.recommendedModel.id, "gpt-6-luna");
-  assert.equal(result.levers.batch, 12);
+  assert.equal(result.levers.batch, 15);
 });
 
 test("6. calculates routing savings for easy request share without routing multi-step agents", () => {

@@ -454,10 +454,21 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
                     >
                       {providerModels.map((model) => (
                         <option key={model.id} value={model.id}>
-                          {model.name} ({model.sizeTier})
+                          {model.name} ({model.sizeTier}; {model.qualityTier} quality)
                         </option>
                       ))}
                     </select>
+                    {Object.entries(
+                      PROVIDERS[line.providerId].unsupportedModelTiers ?? {},
+                    ).map(([tier, reason]) => (
+                      <p
+                        key={tier}
+                        role="note"
+                        className="mt-1 text-xs text-amber-800 dark:text-amber-300"
+                      >
+                        No {tier} model available: {reason}
+                      </p>
+                    ))}
                   </div>
 
                   {/* Task type */}
