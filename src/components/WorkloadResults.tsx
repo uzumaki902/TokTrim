@@ -117,6 +117,145 @@ export function WorkloadResults({ report }: WorkloadResultsProps) {
             committed-capacity discount where applicable.
           </p>
 
+          <section
+            aria-labelledby="workload-breakdown-heading"
+            className="mt-6 space-y-4"
+          >
+            <h3
+              id="workload-breakdown-heading"
+              className="text-base font-semibold text-zinc-950 dark:text-zinc-50"
+            >
+              Per-workload recommendations
+            </h3>
+            {report.lines.map((line, index) => {
+              const isSameModel =
+                line.currentModel.id === line.recommendedModel.id;
+              const recommendation =
+                line.qualityRequirement === "must stay frontier" &&
+                !isSameModel
+                  ? `To meet frontier quality, switch to ${line.recommendedModel.name}.`
+                  : isSameModel
+                    ? `Keep ${line.currentModel.name}.`
+                    : `Switch to ${line.recommendedModel.name}.`;
+              const savingsLabel =
+                line.monthlySavingsWithMeterline > 0
+                  ? "Projected monthly savings"
+                  : line.monthlySavingsWithMeterline < 0
+                    ? "Projected monthly cost increase"
+                    : "No monthly savings projected";
+              const lineHeadingId = `workload-result-${index + 1}`;
+
+              return (
+                <article
+                  key={line.lineId}
+                  aria-labelledby={lineHeadingId}
+                  className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+                >
+                  <h4
+                    id={lineHeadingId}
+                    className="font-semibold text-zinc-950 dark:text-zinc-50"
+                  >
+                    {line.label}
+                  </h4>
+                  <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                    {line.taskType} · quality requirement:{" "}
+                    {line.qualityRequirement}
+                  </p>
+
+                  <dl className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+                      <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                        Current model
+                      </dt>
+                      <dd className="mt-1 font-medium text-zinc-950 dark:text-zinc-50">
+                        {line.currentModel.name}
+                      </dd>
+                      <dd className="text-sm text-zinc-600 dark:text-zinc-400">
+                        {line.currentModel.providerName} ·{" "}
+                        {line.currentModel.qualityTier}
+                      </dd>
+                      <dd className="mt-2 text-sm font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
+                        {USD_FORMATTER.format(line.currentMonthlyCost)}/month
+                      </dd>
+                    </div>
+                    <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+                      <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                        Recommended change
+                      </dt>
+                      <dd className="mt-1 font-medium text-zinc-950 dark:text-zinc-50">
+                        {recommendation}
+                      </dd>
+                      <dd className="text-sm text-zinc-600 dark:text-zinc-400">
+                        {line.recommendedModel.providerName} ·{" "}
+                        {line.recommendedModel.qualityTier}
+                      </dd>
+                      <dd className="mt-2 text-sm font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
+                        {USD_FORMATTER.format(
+                          line.optimizedMonthlyCostWithMeterline,
+                        )}
+                        /month projected
+                      </dd>
+                    </div>
+                    <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+                      <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                        {savingsLabel}
+                      </dt>
+                      <dd className="mt-1 text-xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
+                        {USD_FORMATTER.format(
+                          Math.abs(line.monthlySavingsWithMeterline),
+                        )}
+                        /month
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <p className="mt-3 text-sm text-zinc-700 dark:text-zinc-300">
+                    <span className="font-medium">Why: </span>
+                    {line.reason}
+                  </p>
+
+                  <div className="mt-4">
+                    <h5 className="font-medium text-zinc-900 dark:text-zinc-100">
+                      Top qualifying model options
+                    </h5>
+                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                      Monthly list-price estimates before caching, batching,
+                      routing, or committed-capacity discounts.
+                    </p>
+                    {line.topThreeOptions.length > 0 ? (
+                      <ul className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-3">
+                        {line.topThreeOptions.map((option) => (
+                          <li
+                            key={option.modelId}
+                            className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+                          >
+                            <p className="font-medium text-zinc-950 dark:text-zinc-50">
+                              {option.modelName}
+                            </p>
+                            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                              {option.providerName} · {option.qualityTier}
+                            </p>
+                            <p className="mt-2 text-sm font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
+                              {USD_FORMATTER.format(option.monthlyCost)}/month
+                            </p>
+                            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                              {option.tradeoffNote}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+                        No qualifying model options are available for this
+                        requirement.
+                      </p>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+
           {report.shouldSurfaceMeterline ? (
             <aside className="mt-5 rounded-xl border border-emerald-400 bg-emerald-50 p-4 dark:border-emerald-700 dark:bg-emerald-950/40">
               <h3 className="text-base font-semibold text-emerald-950 dark:text-emerald-100">
