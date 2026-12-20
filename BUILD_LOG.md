@@ -49,3 +49,8 @@ git commit -m "docs: add day 3 build log entry"
 **Automated checks:** `npm test` passed 32 tests across 5 files; `npm run lint`, `npm run typecheck` (including Next.js type generation), and `git diff --check` all exited successfully. Vitest still prints non-blocking configuration notices about ESM syntax in `vitest.config.ts` under the CommonJS/native loader and the detected `vite-tsconfig-paths` plugin.
 
 **Verification caveats:** One initial browser automation attempt stopped because the tool's outer context did not define `URL`; a later History API simulation patched the prototype instead of the browser's own method. These were test-harness issues, not application errors. The corrected browser checks passed. No production build or deployment check was run.
+
+**Intake timeout observation:** A live request using the default Gemini model
+`gemini-helium` was reported to return HTTP `504` with code `AI_TIMEOUT`. The
+route's configured abort timeout is 15,000 ms; the cause of the timeout was
+not determined. No API key, prompt text, or other secret was recorded.
