@@ -162,24 +162,11 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-6 sm:px-6 sm:py-10">
-      <header className="flex items-center justify-between border-b border-line pb-5">
-        <div className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="grid size-10 place-items-center rounded-xl bg-brand text-lg font-bold text-white shadow-sm"
-          >
-            T
-          </span>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
-              TokTrim
-            </h1>
-            <p className="text-[10px] font-semibold tracking-[0.2em] text-zinc-500 uppercase dark:text-zinc-400">
-              LLM cost clarity
-            </p>
-          </div>
-        </div>
-        <p className="hidden rounded-full border border-line bg-surface px-4 py-2 text-xs font-medium text-zinc-600 sm:block dark:text-zinc-300">
+      <header className="flex items-center justify-between border-b border-line pb-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          TokTrim
+        </h1>
+        <p className="hidden text-sm text-zinc-500 sm:block dark:text-zinc-400">
           Usage in. Clearer costs out.
         </p>
       </header>

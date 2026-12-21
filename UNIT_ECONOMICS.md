@@ -13,7 +13,7 @@ The pricing catalog in `PRICING_SOURCES.md` was checked `2026-12-20`. Rates are 
 - At OpenAI `gpt-6-luna` list rates ($0.10 input / $0.50 output per million), the unadjusted estimate is (60 × $0.10) + (16 × $0.50) = **$14/month**.
 - At Google `gemini-4-carbon` list rates ($4.00 input / $20.00 output per million), it is (60 × $4.00) + (16 × $20.00) = **$560/month**.
 
-This $546 difference is arithmetic, not a recommendation or a claim that the models are interchangeable. It excludes cache, batch, routing, long-context, regional, and other service-tier effects. Model suitability must be checked against the workload's quality requirement and representative evaluations. Provider rates can change; the source file records applicable caveats and its check date.
+This $546 difference is arithmetic, not a recommendation or a claim that the models are interchangeable. It excludes cache, batch, routing, long-context, regional, and other service-tier effects. Model suitability must be checked against the workload's quality requirement and representative evaluations. The example uses uncached standard input/output rates; it does not include Google's announced 1.25× Gemini 4 cache-write rate beginning `2027-01-12`. Recheck cached scenarios on or after that date, as directed in the source file. Provider rates can change.
 
 ## Savings are not TokTrim revenue
 
