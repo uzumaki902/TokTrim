@@ -185,6 +185,15 @@ describe("POST /api/leads", () => {
     expect(warnSpy).toHaveBeenCalled();
   });
 
+  it("persists the lead before attempting the confirmation email", async () => {
+    const response = await POST(makeRequest(validLead));
+
+    expect(response.status).toBe(201);
+    expect(mocks.insertLead.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.sendLeadEmail.mock.invocationCallOrder[0],
+    );
+  });
+
   it("returns 201 with emailSent true after a successful lead and email", async () => {
     const response = await POST(makeRequest(validLead));
 

@@ -107,6 +107,30 @@ describe("/r/[slug]", () => {
     });
   });
 
+  it("keeps missing and unavailable reports noindexed without exposing errors", async () => {
+    mocks.getPublicReportSnapshot.mockResolvedValue(null);
+    const missing = await generateMetadata({
+      params: Promise.resolve({ slug: "d".repeat(32) }),
+    });
+
+    mocks.getPublicReportSnapshot.mockRejectedValue(
+      new Error("private database failure"),
+    );
+    const unavailable = await generateMetadata({
+      params: Promise.resolve({ slug: "e".repeat(32) }),
+    });
+
+    for (const metadata of [missing, unavailable]) {
+      expect(metadata.robots).toMatchObject({
+        index: false,
+        follow: true,
+        googleBot: { index: false, follow: true },
+      });
+      expect(metadata.title).toContain("TokTrim");
+      expect(JSON.stringify(metadata)).not.toContain("private database failure");
+    }
+  });
+
   it("renders a not-found boundary for an unknown share slug", async () => {
     mocks.getPublicReportSnapshot.mockResolvedValue(null);
 
