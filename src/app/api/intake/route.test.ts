@@ -145,6 +145,49 @@ describe("POST /api/intake", () => {
     });
   });
 
+  it("logs redacted errors and candidate blocking diagnostics", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(fetch).mockRejectedValue(
+      Object.assign(new Error("upstream test-gemini-key"), { status: 503 }),
+    );
+
+    await POST(makeRequest({ text: "A support chatbot" }));
+
+    expect(errorSpy).toHaveBeenNthCalledWith(
+      1,
+      "[api/intake] Gemini request failed",
+      expect.objectContaining({
+        status: 503,
+        message: "upstream [REDACTED]",
+      }),
+    );
+
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [{ finishReason: "SAFETY", content: { parts: [] } }],
+          promptFeedback: { blockReason: "SAFETY" },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    await POST(makeRequest({ text: "A support chatbot" }));
+
+    expect(errorSpy).toHaveBeenNthCalledWith(
+      2,
+      "[api/intake] Gemini request failed",
+      expect.objectContaining({
+        status: 200,
+        finishReason: "SAFETY",
+        blockReason: "SAFETY",
+      }),
+    );
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(
+      "test-gemini-key",
+    );
+    errorSpy.mockRestore();
+  });
+
   it("returns a safe manual fallback on upstream HTTP errors", async () => {
     vi.mocked(fetch).mockResolvedValue(
       new Response("private key and upstream stack trace", { status: 500 }),

@@ -93,6 +93,63 @@ function jsonError(
   );
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function getGeminiDiagnostics(payload: unknown) {
+  const record = asRecord(payload);
+  const candidates = record?.candidates;
+  const firstCandidate =
+    Array.isArray(candidates) && candidates.length > 0
+      ? asRecord(candidates[0])
+      : null;
+  const providerError = asRecord(record?.error);
+  const promptFeedback = asRecord(record?.promptFeedback);
+
+  return {
+    status: providerError?.status ?? providerError?.code,
+    message: providerError?.message,
+    finishReason: firstCandidate?.finishReason,
+    blockReason: promptFeedback?.blockReason,
+  };
+}
+
+function logGeminiFailure(
+  apiKey: string,
+  details: ReturnType<typeof getGeminiDiagnostics>,
+): void {
+  const redactMessage = (message: unknown): string | undefined => {
+    if (typeof message !== "string") return undefined;
+    return message
+      .split(apiKey)
+      .join("[REDACTED]")
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED]")
+      .replace(/(Bearer\s+)\S+/gi, "$1[REDACTED]")
+      .replace(
+        /((?:api[_ -]?key|token|secret|authorization)\s*[:=]\s*)["']?[^,\s"']+/gi,
+        "$1[REDACTED]",
+      )
+      .slice(0, 500);
+  };
+  const safeLabel = (value: unknown): string | undefined =>
+    typeof value === "string"
+      ? redactMessage(value)?.slice(0, 100)
+      : undefined;
+
+  console.error("[api/intake] Gemini request failed", {
+    status:
+      typeof details.status === "number"
+        ? details.status
+        : safeLabel(details.status),
+    message: redactMessage(details.message),
+    finishReason: safeLabel(details.finishReason),
+    blockReason: safeLabel(details.blockReason),
+  });
+}
+
 function getCandidateText(payload: unknown): string | null {
   if (typeof payload !== "object" || payload === null) return null;
   const candidates = (payload as { candidates?: unknown }).candidates;
@@ -244,7 +301,14 @@ export async function POST(request: Request): Promise<Response> {
       signal: controller.signal,
       cache: "no-store",
     });
-  } catch {
+  } catch (error) {
+    const caughtError = asRecord(error);
+    logGeminiFailure(apiKey, {
+      status: caughtError?.status,
+      message: caughtError?.message,
+      finishReason: undefined,
+      blockReason: undefined,
+    });
     if (controller.signal.aborted) {
       clearTimeout(timeout);
       return jsonError(
@@ -264,6 +328,18 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   if (!geminiResponse.ok) {
+    let errorPayload: unknown;
+    try {
+      errorPayload = await geminiResponse.json();
+    } catch {
+      errorPayload = null;
+    }
+    const diagnostics = getGeminiDiagnostics(errorPayload);
+    logGeminiFailure(apiKey, {
+      ...diagnostics,
+      status: diagnostics.status ?? geminiResponse.status,
+      message: diagnostics.message ?? geminiResponse.statusText,
+    });
     clearTimeout(timeout);
     return jsonError(
       502,
@@ -276,7 +352,14 @@ export async function POST(request: Request): Promise<Response> {
   let geminiPayload: unknown;
   try {
     geminiPayload = await geminiResponse.json();
-  } catch {
+  } catch (error) {
+    const caughtError = asRecord(error);
+    logGeminiFailure(apiKey, {
+      status: geminiResponse.status,
+      message: caughtError?.message,
+      finishReason: undefined,
+      blockReason: undefined,
+    });
     if (controller.signal.aborted) {
       clearTimeout(timeout);
       return jsonError(
@@ -297,6 +380,10 @@ export async function POST(request: Request): Promise<Response> {
 
   const rawText = getCandidateText(geminiPayload);
   if (!rawText) {
+    logGeminiFailure(apiKey, {
+      ...getGeminiDiagnostics(geminiPayload),
+      status: geminiResponse.status,
+    });
     clearTimeout(timeout);
     return jsonError(
       502,
@@ -308,6 +395,11 @@ export async function POST(request: Request): Promise<Response> {
 
   const parsedOutput = parseAndValidateIntakeOutput(rawText);
   if (!parsedOutput.ok) {
+    logGeminiFailure(apiKey, {
+      ...getGeminiDiagnostics(geminiPayload),
+      status: geminiResponse.status,
+      message: parsedOutput.error,
+    });
     clearTimeout(timeout);
     return jsonError(
       502,
