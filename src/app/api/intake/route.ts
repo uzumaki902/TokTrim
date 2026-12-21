@@ -14,7 +14,7 @@ import { MODEL_PRICING, PROVIDERS } from "@/lib/pricing";
 import { QUALITY_REQUIREMENTS, TASK_TYPES } from "@/lib/tiers";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-helium";
-const GEMINI_REQUEST_TIMEOUT_MS = 15_000;
+const GEMINI_REQUEST_TIMEOUT_MS = 11_000;
 const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 const REQUIRED_LINE_FIELDS = [

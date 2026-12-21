@@ -292,6 +292,25 @@ export const MODEL_PRICING: ModelPricing[] = [
     checkedDate: PRICING_CHECKED_DATE,
   },
   {
+    id: "gemini-3.5-flash-lite",
+    provider: "google",
+    providerName: "Google (Gemini)",
+    name: "Gemini 3.5 Flash-Lite",
+    sizeTier: "small",
+    qualityTier: "light",
+    inputPer1M: 0.3,
+    outputPer1M: 2.5,
+    cachedInputHitPer1M: 0.03,
+    cachedInputWritePer1M: 0.3,
+    batchMultiplier: 0.5,
+    pricingNotes:
+      "Free-tier API prompts and responses may be used by Google to improve its products. Output pricing includes thinking tokens, and Gemini implicit cache writes have no surcharge, so cache writes use the standard input rate.",
+    sourceUrl: PROVIDERS.google.pricingUrl,
+    tierEvidenceUrl:
+      "https://aistudio.google.com/docs/models/gemini-3.5-flash-lite",
+    checkedDate: PRICING_CHECKED_DATE,
+  },
+  {
     id: "mistral-large-4",
     provider: "mistral",
     providerName: "Mistral",

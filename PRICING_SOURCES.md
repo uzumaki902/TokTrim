@@ -56,6 +56,7 @@ Sources: [Gemini API pricing](https://aistudio.google.com/docs/pricing),
 | `gemini-4-neon` | Gemini 4 Neon — mid / mid | $3.00 | $15.00 | $0.15 | $3.00 | 0.5 |
 | `gemini-4-hydrogen` | Gemini 4 Hydrogen — mid / mid | $1.50 | $7.50 | $0.075 | $1.50 | 0.5 |
 | `gemini-helium` | Gemini Helium — small / light | $1.50 | $7.50 | $0.075 | $1.50 | 0.5 |
+| `gemini-3.5-flash-lite` | Gemini 3.5 Flash-Lite — small / light | $0.30 | $2.50 | $0.03 | $0.30 | 0.5 |
 
 As of the check date, Gemini implicit caching has no write surcharge; cache
 writes are therefore priced at standard input. Google has announced a 1.25x
@@ -63,6 +64,9 @@ Gemini 4 cache-write rate beginning `2027-01-12`; the current rates above must
 be reviewed on or after that date, including whether the change applies to
 Helium. Gemini Batch API processing is 50% below standard rates. Cached-token
 pricing for the current model and batch tiers is included in the multiplier.
+For Gemini 3.5 Flash-Lite, published output pricing includes thinking
+(reasoning) tokens, and free-tier API prompts and responses may be used by
+Google to improve its products.
 
 ## Mistral
 

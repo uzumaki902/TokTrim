@@ -30,6 +30,7 @@ production traffic.
 | Google Gemini | `gemini-4-neon` | mid / mid | [Google positions Neon for complex engineering and analytical work, between Carbon and Helium](https://aistudio.google.com/docs/choosing-a-model). |
 | Google Gemini | `gemini-4-hydrogen` | mid / mid | [Google describes Hydrogen for everyday coding and agentic workflows](https://aistudio.google.com/docs/models/gemini-4-hydrogen). |
 | Google Gemini | `gemini-helium` | small / light | [Google positions Helium for speed, efficiency, and high-volume workloads](https://aistudio.google.com/docs/models/gemini-helium). |
+| Google Gemini | `gemini-3.5-flash-lite` | small / light | [Google positions 3.5 Flash-Lite as its lowest-latency model for high-volume tasks](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite). |
 | Mistral | `mistral-large-4` | flagship / frontier | [Mistral calls Large 4 its most capable model for agentic coding and cybersecurity](https://docs.mistral.ai/models/mistral-large-4-0). |
 | Mistral | `mistral-small-4` | mid / mid | [Mistral describes Small 4 as an efficient hybrid model and documents its 119B parameters](https://docs.mistral.ai/models/mistral-small-4-0-26-03). |
 | Mistral | `ministral-3-3b` | small / light | [Mistral documents Ministral 3 (3B) as a 3-billion-parameter edge model](https://docs.mistral.ai/models/ministral-3-3b-25-12). |

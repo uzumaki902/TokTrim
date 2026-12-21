@@ -84,6 +84,7 @@ the checked-in contract explicit.
               "gemini-4-neon",
               "gemini-4-hydrogen",
               "gemini-helium",
+              "gemini-3.5-flash-lite",
               "mistral-large-4",
               "mistral-small-4",
               "ministral-3-3b",
