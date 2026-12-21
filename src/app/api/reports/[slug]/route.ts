@@ -15,7 +15,12 @@ export async function GET(
       );
     }
     return Response.json(snapshot);
-  } catch {
+  } catch (error) {
+    console.error("[api/reports/:slug] Failed to load public report snapshot", {
+      name: error instanceof Error ? error.name : typeof error,
+      message: error instanceof Error ? error.message : String(error),
+      code: (error as { code?: unknown } | null)?.code,
+    });
     return Response.json(
       {
         ok: false,

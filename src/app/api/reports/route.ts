@@ -111,7 +111,12 @@ export async function POST(request: Request): Promise<Response> {
       { ok: true, slug: snapshot.slug },
       { status: 201 },
     );
-  } catch {
+  } catch (error) {
+    console.error("[api/reports] Failed to store public report snapshot", {
+      name: error instanceof Error ? error.name : typeof error,
+      message: error instanceof Error ? error.message : String(error),
+      code: (error as { code?: unknown } | null)?.code,
+    });
     return Response.json(
       {
         ok: false,
