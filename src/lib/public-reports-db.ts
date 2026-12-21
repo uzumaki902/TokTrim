@@ -17,6 +17,22 @@ const storedReportRowSchema = z.object({
   created_at: z.union([z.date(), z.string()]),
 });
 
+export async function publicReportSnapshotExists(
+  slug: string,
+): Promise<boolean> {
+  if (!PUBLIC_REPORT_SLUG_PATTERN.test(slug)) {
+    return false;
+  }
+
+  const result = await getPostgresPool().query(
+    `SELECT 1
+     FROM public.report_snapshots
+     WHERE slug = $1`,
+    [slug],
+  );
+  return result.rows.length > 0;
+}
+
 export async function createPublicReportSnapshot(
   report: PublicReportContent,
 ): Promise<PublicReportSnapshot> {

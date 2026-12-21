@@ -16,6 +16,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 import PublicSharePage, { generateMetadata } from "./page";
+import PublicReportNotFound, {
+  metadata as notFoundMetadata,
+} from "./not-found";
 import { calculateWorkloadReport } from "@/lib/cost-engine";
 import { createSeedWorkload } from "@/lib/workload-form";
 import { serializePublicReportContent } from "@/lib/public-report-schema";
@@ -111,6 +114,20 @@ describe("/r/[slug]", () => {
       PublicSharePage({ params: Promise.resolve({ slug: "b".repeat(32) }) }),
     ).rejects.toThrow("NOT_FOUND");
     expect(mocks.notFound).toHaveBeenCalledOnce();
+  });
+
+  it("provides a noindex not-found page with a safe growth-loop CTA", () => {
+    const html = renderToStaticMarkup(<PublicReportNotFound />);
+
+    expect(notFoundMetadata.robots).toMatchObject({
+      index: false,
+      follow: true,
+      googleBot: { index: false, follow: true },
+    });
+    expect(html).toContain("Report not found");
+    expect(html).toContain("This shared report does not exist or is no longer available.");
+    expect(html).toContain('href="/?ref=shared-report"');
+    expect(html).toContain("Calculate your own stack");
   });
 
   it("does not render database errors when a snapshot cannot be loaded", async () => {
