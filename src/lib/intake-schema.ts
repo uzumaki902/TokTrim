@@ -56,7 +56,10 @@ export const rawIntakeLineSchema = z.object({
   ),
   repeatedPrefixShare: z.number().finite().min(0).max(1),
   batchShare: z.number().finite().min(0).max(1),
-  inferredFields: z.array(z.enum(INFERABLE_FIELDS)).default([]),
+  inferredFields: z
+    .array(z.enum(INFERABLE_FIELDS))
+    .nullish()
+    .transform((fields) => fields ?? []),
 });
 
 export const rawIntakeResponseSchema = z.object({
@@ -79,8 +82,10 @@ export function parseAndValidateIntakeOutput(
   rawText: string,
 ): IntakeValidationResult {
   let json: unknown;
+  const trimmedText = rawText.trim();
+  const fencedJson = trimmedText.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   try {
-    json = JSON.parse(rawText);
+    json = JSON.parse(fencedJson?.[1] ?? trimmedText);
   } catch {
     return { ok: false, error: "LLM returned invalid JSON." };
   }

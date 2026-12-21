@@ -131,6 +131,20 @@ describe("POST /api/intake", () => {
     });
   });
 
+  it("accepts fenced JSON and treats null inferredFields as empty", async () => {
+    const line = { ...validLine, inferredFields: null };
+    vi.mocked(fetch).mockResolvedValue(
+      makeGeminiResponse(`\`\`\`json\n${JSON.stringify({ lines: [line] })}\n\`\`\``),
+    );
+
+    const response = await POST(makeRequest({ text: "A support chatbot" }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      lines: [{ inferredFields: [] }],
+    });
+  });
+
   it("returns a safe manual fallback on upstream HTTP errors", async () => {
     vi.mocked(fetch).mockResolvedValue(
       new Response("private key and upstream stack trace", { status: 500 }),
