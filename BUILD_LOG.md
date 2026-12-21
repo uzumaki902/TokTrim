@@ -1,5 +1,7 @@
 # TokTrim Build Log
 
+## Day 0- i dint work bcs i was sick
+
 ## Day 1 — 2026-12-16
 
 **Hours worked:** 4
@@ -24,14 +26,6 @@
 **Stuck on:** Live browser reload/corruption checks (`/?w=not-valid` + malformed `toktrim_workload_v1`), the server-side plain-English intake route (`PROMPTS.md`), and the results dashboard (MVP 4) rolled over past midnight and did not finish before Day 3 closed.
 **Tomorrow:** Wire and verify `WorkloadForm` in the browser (reload + corruption tests), ship the server-side plain-English intake route with schema validation, inferred-field markers, manual fallback, rate/spend caps, and `PROMPTS.md`, and build the MVP 4 results dashboard.
 
-````[cite: 3]
-
-```bash
-git add BUILD_LOG.md
-git commit -m "docs: add day 3 build log entry"
-```[cite: 3]
-````
-
 ## Day 4 — 2026-12-19
 
 **Hours worked:** 1
@@ -40,33 +34,18 @@ git commit -m "docs: add day 3 build log entry"
 **Stuck on:** Ran out of time before midnight, so unit tests for `intake-schema.ts`, the persistent rate-limit/`$5/day` spend-ledger wiring, `PROMPTS.md`, browser reload/corruption checks on `WorkloadForm`, and the results dashboard all rolled over.
 **Tomorrow:** Add `src/lib/intake-schema.test.ts`, wire persistent rate limiting and the `$5/day` LLM spend cap into `/api/intake` and lead capture, finish the results dashboard and remaining docs/CI/deployment, and submit before the 11:59 PM IST deadline.
 
-## Verification update — 2026-12-20
-
-**Git history checked:** The current `HEAD` is `471af1a` (`feat(workload-form): version persistence envelopes and warn on storage limits`), following `a908a38` (numeric draft validation and notices) and `23bdefb` (pricing catalog/tier alignment). These implementation commits were already present; this verification update did not change application code.
-
-**Browser verification:** Started the local Next.js 16.5.2 development server and exercised the real workload form with the integrated Playwright browser. Passed multi-line add/edit and distinct values across Google, DeepSeek, and Mistral; reload restoration from version-1 localStorage and `?w=`; malformed storage plus invalid-URL fallback to the two sample lines; empty, zero, and negative request plus blank-token submission blocking and focus; numeric rounding and percentage-clamping notices; simulated localStorage and History API failures with their non-blocking warnings; and Reset clearing stored data and `?w=`. No console or uncaught page errors were observed in the completed scenarios. Screenshots are in the gitignored `.next/browser-verification/` folder; detailed outcomes are recorded in `TESTS.md`.
-
-**Automated checks:** `npm test` passed 32 tests across 5 files; `npm run lint`, `npm run typecheck` (including Next.js type generation), and `git diff --check` all exited successfully. Vitest still prints non-blocking configuration notices about ESM syntax in `vitest.config.ts` under the CommonJS/native loader and the detected `vite-tsconfig-paths` plugin.
-
-**Verification caveats:** One initial browser automation attempt stopped because the tool's outer context did not define `URL`; a later History API simulation patched the prototype instead of the browser's own method. These were test-harness issues, not application errors. The corrected browser checks passed. No production build or deployment check was run.
-
-**Intake timeout observation:** A live request using the default Gemini model
-`gemini-helium` was reported to return HTTP `504` with code `AI_TIMEOUT`. The
-route's configured abort timeout is 15,000 ms; the cause of the timeout was
-not determined. No API key, prompt text, or other secret was recorded.
-
 ## Day 5 — 2026-12-20
 
-**Hours worked:** 7
-**Shipped today:** Finished MVP 2 intake hardening and documentation (client-owned fallback copy, state preservation on errors, `PROMPTS.md`, and `TESTS.md` indexing 62 mocked tests across 8 files), completed MVP 4 results UI across Steps 1–4 (headline KPIs, >$1,000/month Meterline callout, honest low-savings/higher-cost states with disabled price-alert controls, per-line breakdowns, top-3 model option comparisons with list-price caveats, and `SavingsLeverChart.tsx` with Meterline's 20% discount separated), and incorporated adjustments/audit checks around MVP 1 and MVP 3. Verified 70 passing tests across 10 files, lint, typecheck, production build, `git diff --check`, and a local 390px mobile viewport check.
+**Hours worked:** 8
+**Shipped today:** Verified the workload form in Playwright against the local Next.js 16.5.2 server (multi-line edits, reload restoration from `localStorage` and `?w=`, malformed fallback, validation blocking, numeric notices, simulated storage/History API failures, and Reset — 32/32 tests passing at `471af1a` with outcomes recorded in `TESTS.md`). Finished MVP 2 intake hardening and documentation (client-owned fallback copy, state preservation on errors, `PROMPTS.md`, and `TESTS.md` indexing 62 mocked tests across 8 files), completed MVP 4 results UI across Steps 1–4 (headline KPIs, >$1,000/month Meterline callout, honest low-savings/higher-cost states with disabled price-alert controls, per-line breakdowns, top-3 model option comparisons with list-price caveats, and `SavingsLeverChart.tsx` with Meterline's 20% discount separated), and audited MVP 1 and MVP 3. Verified 70 passing tests across 10 files, lint, typecheck, production build, `git diff --check`, and a local 390px mobile viewport check.
 **Learned:** Keeping Meterline's assumed 20% discount out of the sequential lever chart avoids visual double-counting, client-owned fallback messaging prevents leaking raw server errors, and forcing read-only audits separates "code exists" from "verified against the brief."
-**Stuck on:** DeepSeek and Groq small tiers remain explicitly unsupported in the catalog; pricing/tier URLs are traceable in-repo rather than live-verified; Vitest still logs two non-blocking Vite config notices; LF/CRLF hygiene needs a quick diff check; and MVP 5, MVP 6, live deployment, CI on `main`, and remaining root docs are still pending.
-**Tomorrow:** Ship MVP 6 (shareable public URL without PII + dynamic OG image) and MVP 5 (lead capture backend, transactional email, and lead-form abuse protection), deploy and verify the live URL, confirm green CI on `main` and mobile Lighthouse targets, and complete the remaining root Markdown files before the 11:59 PM IST cutoff[cite: 1, 2].
+**Stuck on:** A live intake request using the default `gemini-helium` model returned HTTP `504` (`AI_TIMEOUT`) against the 15,000 ms timeout; DeepSeek and Groq small tiers remain explicitly unsupported in the catalog; pricing/tier URLs are traceable in-repo rather than live-verified; Vitest still logs two non-blocking Vite config notices; LF/CRLF hygiene needs a quick diff check; and MVP 5, MVP 6, live deployment, CI on `main`, and remaining root docs are still pending.
+**Tomorrow:** Ship MVP 6 (shareable public URL without PII + dynamic OG image) and MVP 5 (lead capture backend, transactional email, and lead-form abuse protection), deploy and verify the live URL, confirm green CI on `main` and mobile Lighthouse targets, and complete the remaining root Markdown files before the 11:59 PM IST cutoff.
 
-### Day 6 — 2026-12-21 (Submission Day: Intake, Persistence, Lead Capture & Final Hardening)
+## Day 6 — 2026-12-21
 
-- **Intake & Pricing:** Added `gemini-3.5-flash-lite` to `src/lib/pricing.ts` with published Google AI Studio rates ($0.30/1M input, $2.50/1M output incl. thinking tokens, $0.03/1M cached read; cached-write and batch conventions aligned with `PRICING_SOURCES.md`), updated `MODEL_TIERS.md`, `PRICING_SOURCES.md`, and `PROMPTS.md`, and kept the `11,000ms` timeout and manual fallback in `/api/intake/route.ts`. Full suite remained green (115 tests across 20 files, `tsc --noEmit`, and `eslint` clean).
-- **Diagnostics on Report Routes:** Added structured `console.error` logging (`name`, `message`, `code`) to the `503` catch blocks in `src/app/api/reports/route.ts` (`REPORT_STORE_UNAVAILABLE`) and `src/app/api/reports/[slug]/route.ts` (`REPORT_LOOKUP_UNAVAILABLE`) without altering client responses or leaking internals (4/4 tests passing).
-- **Postgres TLS Toggle:** Updated `src/lib/postgres.ts` so `getPostgresPool()` reads `DATABASE_SSL_VERIFY` at call time (`!== "false"`, preserving the `rejectUnauthorized: true` default and `isSupabase` host gate). Targeted tests passed (9/9 across `leads-db.test.ts`, `public-reports-db.test.ts`, and `reports/route.test.ts`, plus `lint` and `tsc`).
-- **Lead Capture & Best-Effort Email:** Rendered `<PriceDropSignupShell />` unconditionally in `WorkloadResults.tsx` regardless of savings thresholds, kept DB-first persistence in `POST /api/leads`, and isolated Resend timeouts/errors inside `try/catch` / `AbortController` warnings returning `201` with `emailSent: false` (25/25 targeted tests passing).
-- **Open Production Caveats at Cutoff:** Live `POST /api/reports` still surfaced `503` (`REPORT_STORE_UNAVAILABLE`) with `SELF_SIGNED_CERT_IN_CHAIN` on Vercel (`dpl_4cBGUNCtBkrU88RSnPZLN8zS4ZVU`, request `qdbzn-1797874601369-3c971807bda4`), and `/api/intake` experienced upstream `504` timeouts / `UNAVAILABLE` demand spikes. Flagged for post-submission pooler/CA-cert remediation and credential rotation.
+**Hours worked:** 18
+**Shipped today:** Added `gemini-3.5-flash-lite` to `src/lib/pricing.ts` and updated `MODEL_TIERS.md`, `PRICING_SOURCES.md`, and `PROMPTS.md` while keeping the `11,000ms` timeout and manual fallback in `/api/intake/route.ts` (115/115 tests passing); added structured `console.error` diagnostics to `503` catch blocks in `src/app/api/reports/route.ts` and `src/app/api/reports/[slug]/route.ts`; added a call-time `DATABASE_SSL_VERIFY` toggle in `src/lib/postgres.ts`; and rendered `<PriceDropSignupShell />` unconditionally in `WorkloadResults.tsx` with DB-first lead persistence and best-effort Resend handling (`25/25` targeted tests passing).
+**Learned:** Mocked DB tests do not catch production TLS or IPv4/pooler handshake failures, and upstream LLM demand spikes or `504` timeouts make deterministic fallbacks and honest error logging essential on submission day.
+**Stuck on:** Production `POST /api/reports` still returned `503` (`REPORT_STORE_UNAVAILABLE`) with `SELF_SIGNED_CERT_IN_CHAIN` on Vercel (`dpl_4cBGUNCtBkrU88RSnPZLN8zS4ZVU`, request `qdbzn-1797874601369-3c971807bda4`), and `/api/intake` still saw transient `504` timeouts and `UNAVAILABLE` responses.
+**Tomorrow:** Post-submission: switch Vercel Production `DATABASE_URL` to Supabase's IPv4 transaction pooler (`:6543`), replace the `DATABASE_SSL_VERIFY` workaround with verified CA-certificate TLS, re-verify `/r/<slug>` and lead flows, and rotate all exposed Supabase and API credentials.
