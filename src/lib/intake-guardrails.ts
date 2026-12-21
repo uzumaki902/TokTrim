@@ -1,7 +1,7 @@
 export const DAILY_LLM_CAP_USD = 5.0;
 export const RATE_LIMIT_WINDOW_MS = 60_000;
 export const RATE_LIMIT_MAX_REQUESTS = 10;
-export const DEFAULT_GEMINI_MAX_OUTPUT_TOKENS = 1024;
+export const DEFAULT_GEMINI_MAX_OUTPUT_TOKENS = 2048;
 
 export interface GeminiPricingRates {
   inputUsdPer1MTokens: number;

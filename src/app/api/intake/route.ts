@@ -147,6 +147,7 @@ function logGeminiFailure(
     message: redactMessage(details.message),
     finishReason: safeLabel(details.finishReason),
     blockReason: safeLabel(details.blockReason),
+    truncated: details.finishReason === "MAX_TOKENS",
   });
 }
 

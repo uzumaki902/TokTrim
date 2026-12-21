@@ -188,6 +188,29 @@ describe("POST /api/intake", () => {
     errorSpy.mockRestore();
   });
 
+  it("marks MAX_TOKENS responses as truncated in failure logs", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [] } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await POST(makeRequest({ text: "A support chatbot" }));
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[api/intake] Gemini request failed",
+      expect.objectContaining({
+        finishReason: "MAX_TOKENS",
+        truncated: true,
+      }),
+    );
+    errorSpy.mockRestore();
+  });
+
   it("returns a safe manual fallback on upstream HTTP errors", async () => {
     vi.mocked(fetch).mockResolvedValue(
       new Response("private key and upstream stack trace", { status: 500 }),
@@ -336,7 +359,7 @@ describe("POST /api/intake", () => {
     );
     expect(requestBody.generationConfig).toMatchObject({
       responseMimeType: "application/json",
-      maxOutputTokens: 1024,
+      maxOutputTokens: 2048,
     });
     expect(JSON.stringify(responseBody)).not.toContain("test-gemini-key");
   });
