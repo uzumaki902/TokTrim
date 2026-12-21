@@ -22,14 +22,14 @@ const lead = {
   reportUrl: "https://toktrim.example/report/public-token",
 };
 
-const globalForLeads = globalThis as typeof globalThis & {
-  toktrimLeadsPool?: unknown;
+const globalForPostgres = globalThis as typeof globalThis & {
+  toktrimPostgresPool?: unknown;
 };
 
 describe("insertLead", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    delete globalForLeads.toktrimLeadsPool;
+    delete globalForPostgres.toktrimPostgresPool;
     vi.stubEnv(
       "DATABASE_URL",
       "postgresql://postgres:password@db.example-ref.supabase.co:5432/postgres",
@@ -38,7 +38,7 @@ describe("insertLead", () => {
   });
 
   afterEach(() => {
-    delete globalForLeads.toktrimLeadsPool;
+    delete globalForPostgres.toktrimPostgresPool;
     vi.unstubAllEnvs();
   });
 

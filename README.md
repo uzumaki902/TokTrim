@@ -49,6 +49,23 @@ email was not sent.
 Keep `DATABASE_URL` and `RESEND_API_KEY` server-side; never prefix them with
 `NEXT_PUBLIC_`. See `.env.example` for placeholders.
 
+## Shareable report snapshots
+
+`POST /api/reports` accepts 1–8 supported workload lines, recalculates the
+report with the deterministic cost engine, and stores an allowlisted snapshot
+in `public.report_snapshots`. A successful response includes a 32-character
+unguessable `slug`; `GET /api/reports/{slug}` retrieves that snapshot. Unknown
+slugs return 404, and database failures return a generic error without exposing
+database details. Apply the migration in `supabase/migrations/` to enable this
+storage.
+
+Snapshots retain workload volumes, models, task and quality requirements,
+current and optimized spend, lever totals, per-line recommendations, and
+savings. The serializer only emits these explicitly selected fields; it omits
+email, company name, notes, IPs, and headers. Workload labels are user-entered,
+so do not put sensitive details in them. Database access remains server-side;
+the snapshot table is not directly readable by anonymous database roles.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

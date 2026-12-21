@@ -1,41 +1,10 @@
 import "server-only";
 
-import { Pool } from "pg";
 import type { LeadRequest } from "@/lib/lead-schema";
-
-const globalForLeads = globalThis as typeof globalThis & {
-  toktrimLeadsPool?: Pool;
-};
-
-function getPool(connectionString: string): Pool {
-  if (globalForLeads.toktrimLeadsPool) {
-    return globalForLeads.toktrimLeadsPool;
-  }
-
-  const hostname = new URL(connectionString).hostname.toLowerCase();
-  const isSupabase =
-    hostname.endsWith(".supabase.co") ||
-    hostname.endsWith(".pooler.supabase.com");
-
-  const pool = new Pool({
-    connectionString,
-    max: 5,
-    connectionTimeoutMillis: 5_000,
-    idleTimeoutMillis: 30_000,
-    ...(isSupabase ? { ssl: { rejectUnauthorized: true } } : {}),
-  });
-
-  globalForLeads.toktrimLeadsPool = pool;
-  return pool;
-}
+import { getPostgresPool } from "@/lib/postgres";
 
 export async function insertLead(lead: LeadRequest): Promise<void> {
-  const connectionString = process.env.DATABASE_URL?.trim();
-  if (!connectionString) {
-    throw new Error("DATABASE_URL is not configured.");
-  }
-
-  await getPool(connectionString).query(
+  await getPostgresPool().query(
     `INSERT INTO public.leads (
       email,
       company_name,
