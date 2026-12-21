@@ -62,7 +62,9 @@ storage.
 The public page is available at `/r/{slug}`. It sends `noindex, follow` page
 metadata so private workload estimates are not added to search results, while
 leaving crawler access enabled and providing Open Graph and X card metadata for
-social previews. The public page links back to `/?ref=shared-report`; this
+social previews. Its dynamic 1200×630 Open Graph image uses only the saved
+savings totals and displays a generic fallback card when a snapshot is missing
+or unavailable. The public page links back to `/?ref=shared-report`; this
 attribution value is static and contains no user data. The results view can
 create a share link, copy it, or open a fixed-text X intent containing only
 that opaque link.

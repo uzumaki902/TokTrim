@@ -12,6 +12,7 @@ type SharePageProps = {
 const REPORT_TITLE = "TokTrim shared workload estimate";
 const REPORT_DESCRIPTION =
   "A shareable snapshot of LLM workload usage and deterministic cost estimates.";
+const OG_IMAGE_ALT = "TokTrim LLM workload savings estimate";
 const NO_INDEX_ROBOTS: Metadata["robots"] = {
   index: false,
   follow: true,
@@ -41,11 +42,20 @@ export async function generateMetadata({
           type: "website",
           title: REPORT_TITLE,
           description: REPORT_DESCRIPTION,
+          images: [
+            {
+              url: `/r/${slug}/opengraph-image`,
+              width: 1200,
+              height: 630,
+              alt: OG_IMAGE_ALT,
+            },
+          ],
         },
         twitter: {
-          card: "summary",
+          card: "summary_large_image",
           title: REPORT_TITLE,
           description: REPORT_DESCRIPTION,
+          images: [`/r/${slug}/opengraph-image`],
         },
       };
     }

@@ -1,7 +1,5 @@
 import { getPublicReportSnapshot } from "@/lib/public-reports-db";
 
-export const runtime = "nodejs";
-
 export async function GET(
   _request: Request,
   context: { params: Promise<{ slug: string }> },

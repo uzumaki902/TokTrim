@@ -89,10 +89,18 @@ describe("/r/[slug]", () => {
     expect(metadata.openGraph).toMatchObject({
       type: "website",
       title: "TokTrim shared workload estimate",
+      images: [
+        {
+          url: `/r/${slug}/opengraph-image`,
+          width: 1200,
+          height: 630,
+        },
+      ],
     });
     expect(metadata.twitter).toMatchObject({
-      card: "summary",
+      card: "summary_large_image",
       title: "TokTrim shared workload estimate",
+      images: [`/r/${slug}/opengraph-image`],
     });
   });
 

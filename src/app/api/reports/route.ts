@@ -6,8 +6,6 @@ import {
   type PublicReportContent,
 } from "@/lib/public-report-schema";
 
-export const runtime = "nodejs";
-
 const MAX_REQUEST_BODY_BYTES = 16 * 1024;
 
 class RequestBodyTooLargeError extends Error {}
