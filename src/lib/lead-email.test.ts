@@ -19,8 +19,11 @@ const lead = {
 };
 
 describe("sendLeadEmail", () => {
+  let warnSpy: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.stubEnv("RESEND_API_KEY", "test-resend-key");
     vi.stubEnv("RESEND_FROM_EMAIL", "");
     mockSend.mockResolvedValue({
@@ -31,6 +34,8 @@ describe("sendLeadEmail", () => {
   });
 
   afterEach(() => {
+    warnSpy.mockRestore();
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   });
 
@@ -71,6 +76,27 @@ describe("sendLeadEmail", () => {
     expect(result.emailSent).toBe(false);
     expect(result.note).toContain("Lead saved");
     expect(result.note).not.toContain("private data");
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it("aborts and reports a non-fatal failure when the send times out", async () => {
+    vi.useFakeTimers();
+    mockSend.mockImplementation(
+      (_payload: unknown, options: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        }),
+    );
+
+    const pending = sendLeadEmail(lead);
+    await vi.advanceTimersByTimeAsync(8_000);
+    const result = await pending;
+
+    expect(result.emailSent).toBe(false);
+    expect(result.note).toContain("Lead saved");
+    expect(warnSpy).toHaveBeenCalled();
   });
 
   it("reports disabled email delivery without constructing a Resend client", async () => {

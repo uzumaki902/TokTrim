@@ -21,12 +21,14 @@ export function getPostgresPool(): Pool {
     hostname.endsWith(".supabase.co") ||
     hostname.endsWith(".pooler.supabase.com");
 
+  const verifyTls = process.env.DATABASE_SSL_VERIFY !== "false";
+
   const pool = new Pool({
     connectionString,
     max: 5,
     connectionTimeoutMillis: 5_000,
     idleTimeoutMillis: 30_000,
-    ...(isSupabase ? { ssl: { rejectUnauthorized: true } } : {}),
+    ...(isSupabase ? { ssl: { rejectUnauthorized: verifyTls } } : {}),
   });
 
   globalForPostgres.toktrimPostgresPool = pool;

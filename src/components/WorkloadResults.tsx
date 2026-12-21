@@ -683,7 +683,6 @@ export function WorkloadResults({
                 monthly cost. TokTrim is not presenting that increase as
                 savings.
               </p>
-              <PriceDropSignupShell report={report} />
             </aside>
           ) : report.status === "already-efficient" ||
             report.totals.monthlySavingsWithMeterline <
@@ -697,9 +696,10 @@ export function WorkloadResults({
                 {USD_FORMATTER.format(ALREADY_EFFICIENT_THRESHOLD_MONTHLY)}
                 /month. No larger savings are claimed.
               </p>
-              <PriceDropSignupShell report={report} />
             </aside>
           ) : null}
+
+          <PriceDropSignupShell report={report} />
         </>
       ) : (
         <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">

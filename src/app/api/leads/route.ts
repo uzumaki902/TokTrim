@@ -144,7 +144,11 @@ export async function POST(request: Request): Promise<Response> {
   let emailResult: Awaited<ReturnType<typeof sendLeadEmail>>;
   try {
     emailResult = await sendLeadEmail(parsedLead.data);
-  } catch {
+  } catch (error) {
+    console.warn("[api/leads] Confirmation email failed; lead was saved", {
+      name: error instanceof Error ? error.name : "UnknownError",
+      message: error instanceof Error ? error.message : String(error),
+    });
     emailResult = { emailSent: false, note: EMAIL_FAILURE_NOTE };
   }
 

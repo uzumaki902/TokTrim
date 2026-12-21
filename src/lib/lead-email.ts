@@ -53,10 +53,19 @@ export async function sendLeadEmail(
       { signal: controller.signal },
     );
 
-    return result.error
-      ? { emailSent: false, note: EMAIL_FAILURE_NOTE }
-      : { emailSent: true };
-  } catch {
+    if (result.error) {
+      console.warn("[api/leads] Resend rejected the confirmation email", {
+        message: result.error.message,
+      });
+      return { emailSent: false, note: EMAIL_FAILURE_NOTE };
+    }
+
+    return { emailSent: true };
+  } catch (error) {
+    console.warn("[api/leads] Confirmation email send failed", {
+      name: error instanceof Error ? error.name : "UnknownError",
+      message: error instanceof Error ? error.message : String(error),
+    });
     return { emailSent: false, note: EMAIL_FAILURE_NOTE };
   } finally {
     clearTimeout(timeout);

@@ -693,4 +693,33 @@ describe("WorkloadResults", () => {
       ).disabled,
     ).toBe(false);
   });
+
+  it("renders the lead-capture form without any savings alert", () => {
+    render(
+      <WorkloadResults
+        report={makeReport({
+          current: 2_500,
+          optimized: 1_000,
+          monthlySavings: 1_500,
+          annualSavings: 18_000,
+          committedCapacity: 0,
+          status: "high-savings",
+          shouldSurfaceMeterline: false,
+        })}
+      />,
+    );
+
+    expect(
+      screen.queryByText("Explore Meterline for committed-capacity savings"),
+    ).toBeNull();
+    expect(
+      screen.queryByText("This workload is already efficient at current prices"),
+    ).toBeNull();
+    expect(
+      screen.getByText("Tell me when prices drop for my stack"),
+    ).not.toBeNull();
+    expect(
+      (screen.getByLabelText(/Email/) as HTMLInputElement).required,
+    ).toBe(true);
+  });
 });

@@ -56,14 +56,18 @@ function configureStores() {
 }
 
 describe("POST /api/leads", () => {
+  let warnSpy: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     configureStores();
     mocks.insertLead.mockResolvedValue(undefined);
     mocks.sendLeadEmail.mockResolvedValue({ emailSent: true });
   });
 
   afterEach(() => {
+    warnSpy.mockRestore();
     vi.unstubAllEnvs();
   });
 
@@ -163,6 +167,22 @@ describe("POST /api/leads", () => {
     });
     expect(mocks.insertLead).toHaveBeenCalledWith(validLead);
     expect(mocks.sendLeadEmail).toHaveBeenCalledWith(validLead);
+  });
+
+  it("keeps the persisted lead and returns 201 when the email helper throws", async () => {
+    mocks.sendLeadEmail.mockRejectedValue(
+      new Error("AbortError: confirmation email timed out"),
+    );
+
+    const response = await POST(makeRequest(validLead));
+    const body = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(body).toMatchObject({ ok: true, emailSent: false });
+    expect(body.note).toContain("Lead saved");
+    expect(mocks.insertLead).toHaveBeenCalledWith(validLead);
+    expect(mocks.sendLeadEmail).toHaveBeenCalledWith(validLead);
+    expect(warnSpy).toHaveBeenCalled();
   });
 
   it("returns 201 with emailSent true after a successful lead and email", async () => {
