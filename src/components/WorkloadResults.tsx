@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import {
   ALREADY_EFFICIENT_THRESHOLD_MONTHLY,
   type CostEngineReport,
+  type WorkloadLineInput,
 } from "@/lib/cost-engine";
 import { SavingsLeverChart } from "./SavingsLeverChart";
 
@@ -16,7 +17,14 @@ const USD_FORMATTER = new Intl.NumberFormat("en-US", {
 
 export interface WorkloadResultsProps {
   report: CostEngineReport | null;
+  workloadLines?: WorkloadLineInput[] | null;
 }
+
+type ShareState =
+  | { status: "idle" | "creating" }
+  | { status: "ready" | "copied"; url: string }
+  | { status: "copy-error"; url: string }
+  | { status: "error"; message: string };
 
 type LeadSubmissionState =
   | { status: "idle" }
@@ -27,6 +35,170 @@ type LeadSubmissionState =
       kind: "validation" | "rate-limit" | "server";
       message: string;
     };
+
+function ShareReportControls({
+    workloadLines,
+}: {
+    workloadLines: WorkloadLineInput[];
+}) {
+    const [shareState, setShareState] = useState<ShareState>({
+      status: "idle",
+    });
+    const shareUrl =
+      shareState.status === "ready" ||
+      shareState.status === "copied" ||
+      shareState.status === "copy-error"
+        ? shareState.url
+        : null;
+
+    async function createShareLink() {
+      setShareState({ status: "creating" });
+
+      try {
+        const response = await fetch("/api/reports", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lines: workloadLines }),
+        });
+        const responseBody: unknown = await response.json().catch(() => null);
+        const slug =
+          typeof responseBody === "object" &&
+          responseBody !== null &&
+          "slug" in responseBody &&
+          typeof responseBody.slug === "string"
+            ? responseBody.slug
+            : null;
+
+        if (
+          response.status !== 201 ||
+          !slug ||
+          !/^[A-Za-z0-9_-]{32}$/.test(slug)
+        ) {
+          setShareState({
+            status: "error",
+            message: "We couldn’t create a share link. Please try again.",
+          });
+          return;
+        }
+
+        setShareState({
+          status: "ready",
+          url: new URL(`/r/${slug}`, window.location.origin).toString(),
+        });
+      } catch {
+        setShareState({
+          status: "error",
+          message: "We couldn’t reach the server to create a share link.",
+        });
+      }
+    }
+
+    async function copyShareLink() {
+      if (!shareUrl) return;
+
+      try {
+        if (!navigator.clipboard?.writeText) {
+          throw new Error("Clipboard access is unavailable.");
+        }
+        await navigator.clipboard.writeText(shareUrl);
+        setShareState({ status: "copied", url: shareUrl });
+      } catch {
+        setShareState({ status: "copy-error", url: shareUrl });
+      }
+    }
+
+    const shareIntent = shareUrl
+      ? new URL("https://x.com/intent/post")
+      : null;
+    if (shareIntent && shareUrl) {
+      shareIntent.searchParams.set(
+        "text",
+        "I created an LLM workload cost estimate with TokTrim.",
+      );
+      shareIntent.searchParams.set("url", shareUrl);
+    }
+
+    return (
+      <section
+        aria-labelledby="share-report-heading"
+        className="mt-5 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+      >
+        <h3
+          id="share-report-heading"
+          className="font-semibold text-zinc-950 dark:text-zinc-50"
+        >
+          Share this report
+        </h3>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          The public snapshot includes workload labels and usage estimates. Keep
+          sensitive details out of labels; the share URL itself contains only an
+          opaque ID.
+        </p>
+        {shareUrl ? (
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <label className="sr-only" htmlFor="public-report-share-link">
+              Share link
+            </label>
+            <input
+              id="public-report-share-link"
+              aria-label="Share link"
+              readOnly
+              value={shareUrl}
+              className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+            />
+            <button
+              type="button"
+              onClick={copyShareLink}
+              className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-900"
+            >
+              Copy share link
+            </button>
+            {shareIntent ? (
+              <a
+                href={shareIntent.toString()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg bg-zinc-950 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+              >
+                Share on X
+              </a>
+            ) : null}
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={shareState.status === "creating"}
+            onClick={createShareLink}
+            className="mt-3 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-wait disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+          >
+            {shareState.status === "creating"
+              ? "Creating share link..."
+              : "Create share link"}
+          </button>
+        )}
+        {shareState.status === "creating" ? (
+          <p role="status" className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+            Saving a public snapshot...
+          </p>
+        ) : null}
+        {shareState.status === "copied" ? (
+          <p role="status" className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">
+            Share link copied.
+          </p>
+        ) : null}
+        {shareState.status === "copy-error" ? (
+          <p role="alert" className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+            Copy is unavailable. Select and copy the share link above.
+          </p>
+        ) : null}
+        {shareState.status === "error" ? (
+          <p role="alert" className="mt-2 text-sm text-rose-700 dark:text-rose-300">
+            {shareState.message}
+          </p>
+        ) : null}
+      </section>
+    );
+}
 
 function getAnnualSavingsLabel(report: CostEngineReport): string {
   const annualSavings = report.totals.annualSavingsWithMeterline;
@@ -268,7 +440,10 @@ function PriceDropSignupShell({ report }: { report: CostEngineReport }) {
   );
 }
 
-export function WorkloadResults({ report }: WorkloadResultsProps) {
+export function WorkloadResults({
+  report,
+  workloadLines,
+}: WorkloadResultsProps) {
   const headingId = "savings-summary-heading";
 
   return (
@@ -337,6 +512,13 @@ export function WorkloadResults({ report }: WorkloadResultsProps) {
             Projected optimized spend includes the engine&apos;s modeled
             committed-capacity discount where applicable.
           </p>
+
+          {workloadLines && workloadLines.length > 0 ? (
+            <ShareReportControls
+              key={JSON.stringify(workloadLines)}
+              workloadLines={workloadLines}
+            />
+          ) : null}
 
           <SavingsLeverChart levers={report.totals.levers} />
 

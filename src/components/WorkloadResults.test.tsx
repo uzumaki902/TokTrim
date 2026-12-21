@@ -5,13 +5,28 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   CostEngineReport,
+  WorkloadLineInput,
   WorkloadLineResult,
 } from "@/lib/cost-engine";
 import { WorkloadResults } from "./WorkloadResults";
 
+const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(
+  navigator,
+  "clipboard",
+);
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  if (originalClipboardDescriptor) {
+    Object.defineProperty(
+      navigator,
+      "clipboard",
+      originalClipboardDescriptor,
+    );
+  } else {
+    Reflect.deleteProperty(navigator, "clipboard");
+  }
   window.history.replaceState(null, "", "/");
 });
 
@@ -380,6 +395,129 @@ describe("WorkloadResults", () => {
     expect(new URL(payload.reportUrl).searchParams.get("w")).toBe(
       "share-payload",
     );
+  });
+
+  it("creates and copies an opaque report URL and shares only fixed text on X", async () => {
+    const user = userEvent.setup();
+    const slug = "a".repeat(32);
+    const privateLabel = "Customer Example Sensitive Team";
+    const workloadLines: WorkloadLineInput[] = [
+      {
+        id: "line-1",
+        label: privateLabel,
+        modelId: "claude-sonnet-5.5",
+        requestsPerMonth: 10_000,
+        avgInputTokens: 700,
+        avgOutputTokens: 120,
+        taskType: "chat",
+        qualityRequirement: "good enough is fine",
+        repeatedPrefixShare: 0.2,
+        batchShare: 0,
+      },
+    ];
+    const fetchMock = vi.fn().mockResolvedValue(
+      makeLeadResponse(201, { ok: true, slug }),
+    );
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("fetch", fetchMock);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(
+      <WorkloadResults
+        report={makeReport({
+          current: 250,
+          optimized: 100,
+          monthlySavings: 150,
+          annualSavings: 1_800,
+          committedCapacity: 25,
+          status: "moderate-savings",
+          shouldSurfaceMeterline: false,
+          lines: [makeLine()],
+        })}
+        workloadLines={workloadLines}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Create share link" }));
+
+    const shareInput = (await screen.findByRole("textbox", {
+      name: "Share link",
+    })) as HTMLInputElement;
+    expect(shareInput.value).toBe(`http://localhost:3000/r/${slug}`);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/reports",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ lines: workloadLines }),
+      }),
+    );
+
+    const xIntent = new URL(
+      (
+        screen.getByRole("link", { name: "Share on X" }) as HTMLAnchorElement
+      ).href,
+    );
+    expect(xIntent.hostname).toBe("x.com");
+    expect(xIntent.searchParams.get("url")).toBe(shareInput.value);
+    expect(xIntent.searchParams.get("text")).toBe(
+      "I created an LLM workload cost estimate with TokTrim.",
+    );
+    expect(xIntent.toString()).not.toContain(privateLabel);
+
+    await user.click(screen.getByRole("button", { name: "Copy share link" }));
+    expect(writeText).toHaveBeenCalledWith(shareInput.value);
+    expect(await screen.findByRole("status")).not.toBeNull();
+    expect(screen.getByRole("status").textContent).toContain(
+      "Share link copied.",
+    );
+  });
+
+  it("shows a safe message if a public share link cannot be created", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        makeLeadResponse(503, {
+          error: "private database connection and stack trace",
+        }),
+      ),
+    );
+
+    render(
+      <WorkloadResults
+        report={makeReport({
+          current: 250,
+          optimized: 100,
+          monthlySavings: 150,
+          annualSavings: 1_800,
+          committedCapacity: 25,
+          status: "moderate-savings",
+          shouldSurfaceMeterline: false,
+          lines: [makeLine()],
+        })}
+        workloadLines={[
+          {
+            id: "line-1",
+            label: "Support",
+            modelId: "claude-sonnet-5.5",
+            requestsPerMonth: 10_000,
+            avgInputTokens: 700,
+            avgOutputTokens: 120,
+            taskType: "chat",
+            qualityRequirement: "good enough is fine",
+            repeatedPrefixShare: 0.2,
+            batchShare: 0,
+          },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Create share link" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("couldn’t create a share link");
+    expect(alert.textContent).not.toContain("private database");
   });
 
   it("announces loading and disables the form while the request is pending", async () => {

@@ -235,7 +235,7 @@ export default function Home() {
         onSubmitWorkload={(engineLines) => setSubmittedLines(engineLines)}
       />
 
-      <WorkloadResults report={report} />
+      <WorkloadResults report={report} workloadLines={submittedLines} />
     </main>
   );
 }

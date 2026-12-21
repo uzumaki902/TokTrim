@@ -59,6 +59,14 @@ slugs return 404, and database failures return a generic error without exposing
 database details. Apply the migration in `supabase/migrations/` to enable this
 storage.
 
+The public page is available at `/r/{slug}`. It sends `noindex, follow` page
+metadata so private workload estimates are not added to search results, while
+leaving crawler access enabled and providing Open Graph and X card metadata for
+social previews. The public page links back to `/?ref=shared-report`; this
+attribution value is static and contains no user data. The results view can
+create a share link, copy it, or open a fixed-text X intent containing only
+that opaque link.
+
 Snapshots retain workload volumes, models, task and quality requirements,
 current and optimized spend, lever totals, per-line recommendations, and
 savings. The serializer only emits these explicitly selected fields; it omits
