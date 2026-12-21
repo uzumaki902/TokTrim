@@ -26,9 +26,9 @@ export function PublicReportView({
   const { report } = snapshot;
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
-      <header className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 sm:p-8">
-        <p className="text-sm font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 sm:py-10">
+      <header className="rounded-3xl border border-line bg-surface p-6 shadow-sm sm:p-9">
+        <p         className="text-xs font-semibold tracking-[0.2em] text-brand uppercase">
           TokTrim · Shared report
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-4xl">
@@ -53,7 +53,7 @@ export function PublicReportView({
 
       <section
         aria-label="Report totals"
-        className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
       >
         {[
           ["Current monthly spend", report.totals.currentMonthlyCost],
@@ -72,7 +72,7 @@ export function PublicReportView({
         ].map(([label, amount]) => (
           <div
             key={label}
-            className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950"
+            className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5"
           >
             <p className="text-sm text-zinc-600 dark:text-zinc-400">{label}</p>
             <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
@@ -84,7 +84,7 @@ export function PublicReportView({
 
       <section
         aria-labelledby="share-report-lines"
-        className="mt-8 space-y-4"
+        className="mt-3 space-y-4"
       >
         <h2
           id="share-report-lines"
@@ -95,7 +95,7 @@ export function PublicReportView({
         {report.lines.map((line) => (
           <article
             key={line.lineId}
-            className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950"
+            className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6"
           >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
@@ -122,7 +122,7 @@ export function PublicReportView({
             </p>
 
             <dl className="mt-4 grid gap-3 md:grid-cols-3">
-              <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+              <div className="rounded-xl bg-background p-3.5">
                 <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                   Current model
                 </dt>
@@ -137,7 +137,7 @@ export function PublicReportView({
                   {USD_FORMATTER.format(line.currentMonthlyCost)}/month
                 </dd>
               </div>
-              <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+              <div className="rounded-xl bg-background p-3.5">
                 <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                   Recommended model
                 </dt>
@@ -155,7 +155,7 @@ export function PublicReportView({
                   /month projected
                 </dd>
               </div>
-              <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+              <div className="rounded-xl bg-background p-3.5">
                 <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                   {getSavingsLabel(line.monthlySavingsWithMeterline, "month")}
                 </dt>
@@ -180,7 +180,7 @@ export function PublicReportView({
                 {Object.entries(line.levers).map(([lever, amount]) => (
                   <div
                     key={lever}
-                    className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900"
+                    className="rounded-xl bg-background p-3.5"
                   >
                     <dt className="text-xs capitalize text-zinc-600 dark:text-zinc-400">
                       {lever === "committedCapacity"
@@ -198,7 +198,7 @@ export function PublicReportView({
                   {line.topThreeOptions.map((option) => (
                     <li
                       key={option.modelId}
-                      className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+                      className="rounded-xl border border-line bg-surface p-3.5"
                     >
                       <p className="font-medium text-zinc-950 dark:text-zinc-50">
                         {option.modelName}
@@ -221,20 +221,20 @@ export function PublicReportView({
         ))}
       </section>
 
-      <aside className="mt-8 rounded-2xl bg-sky-950 p-6 text-white sm:p-8">
-        <p className="text-sm font-semibold uppercase tracking-wide text-sky-200">
+      <aside className="mt-3 rounded-3xl bg-brand p-6 text-white sm:p-9">
+        <p className="text-xs font-semibold tracking-[0.2em] text-white/75 uppercase">
           Your turn
         </p>
         <h2 className="mt-2 text-2xl font-semibold">
           See what your own stack could save
         </h2>
-        <p className="mt-2 max-w-xl text-sm leading-6 text-sky-100">
+        <p className="mt-2 max-w-xl text-sm leading-6 text-white/85">
           Add your models and usage to get a deterministic estimate for your
           workload.
         </p>
         <Link
           href="/?ref=shared-report"
-          className="mt-5 inline-flex rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-sky-950 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="mt-5 inline-flex min-h-11 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-brand hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           Calculate your own stack
         </Link>

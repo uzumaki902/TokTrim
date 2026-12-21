@@ -161,32 +161,56 @@ export default function Home() {
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-          TokTrim
-        </h1>
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-6 sm:px-6 sm:py-10">
+      <header className="flex items-center justify-between border-b border-line pb-5">
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="grid size-10 place-items-center rounded-xl bg-brand text-lg font-bold text-white shadow-sm"
+          >
+            T
+          </span>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              TokTrim
+            </h1>
+            <p className="text-[10px] font-semibold tracking-[0.2em] text-zinc-500 uppercase dark:text-zinc-400">
+              LLM cost clarity
+            </p>
+          </div>
+        </div>
+        <p className="hidden rounded-full border border-line bg-surface px-4 py-2 text-xs font-medium text-zinc-600 sm:block dark:text-zinc-300">
+          Usage in. Clearer costs out.
+        </p>
       </header>
 
       <section
         aria-labelledby="plain-english-intake-heading"
-        className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-950"
+        className="rounded-3xl border border-line bg-surface p-5 shadow-[0_18px_60px_-40px_rgba(27,30,67,0.28)] sm:p-9 lg:p-11"
       >
-        <h2
-          id="plain-english-intake-heading"
-          className="text-lg font-semibold text-zinc-950 dark:text-zinc-50"
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-xs font-semibold tracking-[0.22em] text-brand uppercase">
+            Plain-English workload intake
+          </p>
+          <h2
+            id="plain-english-intake-heading"
+            className="mt-3 text-4xl font-semibold tracking-[-0.045em] text-foreground sm:text-5xl"
+          >
+            Describe your workload
+          </h2>
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-zinc-600 sm:text-base sm:leading-7 dark:text-zinc-300">
+            Describe your LLM usage in plain English. TokTrim will draft
+            workload inputs for you to review; savings are calculated only
+            after you submit the form below.
+          </p>
+        </div>
+        <form
+          onSubmit={handleIntakeSubmit}
+          className="mx-auto mt-8 max-w-3xl space-y-3"
         >
-          Describe your workload
-        </h2>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          Describe your LLM usage in plain English. TokTrim will draft workload
-          inputs for you to review; savings are calculated only after you submit
-          the form below.
-        </p>
-        <form onSubmit={handleIntakeSubmit} className="mt-4 space-y-3">
           <label
             htmlFor="intake-description"
-            className="block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+            className="block text-sm font-semibold text-zinc-800 dark:text-zinc-200"
           >
             Workload description
           </label>
@@ -201,16 +225,16 @@ export default function Home() {
             placeholder="For example: We handle 40,000 support chats per month with about 2,000 input tokens and 400 output tokens each..."
             required
             rows={4}
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-300 dark:focus-visible:ring-zinc-300/20"
+            className="w-full resize-y rounded-2xl border border-line bg-background px-4 py-3 text-sm leading-6 text-foreground placeholder:text-zinc-400 focus:border-brand focus:outline-none focus-visible:ring-4 focus-visible:ring-brand/15 dark:placeholder:text-zinc-500"
           />
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
               {intakeText.length}/{MAX_INTAKE_TEXT_LENGTH} characters
             </p>
             <button
               type="submit"
               disabled={isParsingIntake || intakeText.trim().length === 0}
-              className="inline-flex items-center justify-center rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:bg-indigo-200 disabled:text-indigo-950 disabled:opacity-100 dark:disabled:bg-indigo-300"
             >
               {isParsingIntake ? "Parsing workload..." : "Draft from description"}
             </button>
@@ -221,8 +245,8 @@ export default function Home() {
             role={intakeFeedback.kind === "error" ? "alert" : "status"}
             className={`mt-3 rounded-lg border px-3 py-2 text-sm ${
               intakeFeedback.kind === "error"
-                ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-100"
-                : "border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-700/70 dark:bg-emerald-950/40 dark:text-emerald-100"
+                ? "border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-100"
+                : "border-emerald-300 bg-emerald-50 px-4 py-3 text-emerald-950 dark:border-emerald-700/70 dark:bg-emerald-950/40 dark:text-emerald-100"
             }`}
           >
             {intakeFeedback.message}

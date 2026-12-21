@@ -121,7 +121,7 @@ function ShareReportControls({
     return (
       <section
         aria-labelledby="share-report-heading"
-        className="mt-5 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+        className="mt-5 rounded-2xl border border-line bg-background p-4 sm:p-5"
       >
         <h3
           id="share-report-heading"
@@ -144,12 +144,12 @@ function ShareReportControls({
               aria-label="Share link"
               readOnly
               value={shareUrl}
-              className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+              className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-zinc-800 dark:text-zinc-200"
             />
             <button
               type="button"
               onClick={copyShareLink}
-              className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-900"
+              className="rounded-full border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand dark:text-zinc-200 dark:hover:bg-zinc-900"
             >
               Copy share link
             </button>
@@ -158,7 +158,7 @@ function ShareReportControls({
                 href={shareIntent.toString()}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-lg bg-zinc-950 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                className="rounded-full bg-brand px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               >
                 Share on X
               </a>
@@ -169,7 +169,7 @@ function ShareReportControls({
             type="button"
             disabled={shareState.status === "creating"}
             onClick={createShareLink}
-            className="mt-3 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-wait disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+            className="mt-3 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-wait disabled:bg-indigo-200 disabled:text-indigo-950 disabled:opacity-100 dark:disabled:bg-indigo-300"
           >
             {shareState.status === "creating"
               ? "Creating share link..."
@@ -187,12 +187,12 @@ function ShareReportControls({
           </p>
         ) : null}
         {shareState.status === "copy-error" ? (
-          <p role="alert" className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+          <p role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
             Copy is unavailable. Select and copy the share link above.
           </p>
         ) : null}
         {shareState.status === "error" ? (
-          <p role="alert" className="mt-2 text-sm text-rose-700 dark:text-rose-300">
+          <p role="alert" className="mt-3 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-700 dark:bg-rose-950/40 dark:text-rose-200">
             {shareState.message}
           </p>
         ) : null}
@@ -311,7 +311,7 @@ function PriceDropSignupShell({ report }: { report: CostEngineReport }) {
   const isSubmitting = submission.status === "submitting";
 
   return (
-    <details className="mt-4 rounded-lg border border-zinc-300 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
+    <details className="mt-4 rounded-2xl border border-line bg-background p-4 sm:p-5">
       <summary className="cursor-pointer font-semibold text-zinc-900 dark:text-zinc-100">
         Tell me when prices drop for my stack
       </summary>
@@ -403,7 +403,7 @@ function PriceDropSignupShell({ report }: { report: CostEngineReport }) {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center justify-center rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-wait disabled:opacity-60 dark:bg-sky-600 dark:hover:bg-sky-500"
+              className="inline-flex min-h-10 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-wait disabled:bg-indigo-200 disabled:text-indigo-950 disabled:opacity-100 dark:disabled:bg-indigo-300"
             >
               {isSubmitting ? "Saving..." : "Save my details"}
             </button>
@@ -417,7 +417,7 @@ function PriceDropSignupShell({ report }: { report: CostEngineReport }) {
         </p>
       ) : null}
       {submission.status === "success" ? (
-        <p role="status" className="mt-3 text-sm text-emerald-800 dark:text-emerald-300">
+        <p role="status" className="mt-3 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200">
           {submission.emailSent
             ? "Your details are saved. The savings summary was sent by email."
             : submission.note ??
@@ -427,10 +427,10 @@ function PriceDropSignupShell({ report }: { report: CostEngineReport }) {
       {submission.status === "error" ? (
         <p
           role="alert"
-          className={`mt-3 text-sm ${
+          className={`mt-3 rounded-lg border px-3 py-2 text-sm ${
             submission.kind === "validation"
-              ? "text-amber-800 dark:text-amber-300"
-              : "text-rose-800 dark:text-rose-300"
+              ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+              : "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-700 dark:bg-rose-950/40 dark:text-rose-200"
           }`}
         >
           {submission.message}
@@ -450,7 +450,7 @@ export function WorkloadResults({
     <section
       aria-live="polite"
       aria-labelledby={headingId}
-      className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-6 dark:border-zinc-800 dark:bg-zinc-950"
+      className="rounded-3xl border border-line bg-surface p-5 shadow-[0_18px_60px_-40px_rgba(27,30,67,0.2)] sm:p-8"
     >
       <h2
         id={headingId}
@@ -462,7 +462,7 @@ export function WorkloadResults({
       {report ? (
         <>
           <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="rounded-lg bg-zinc-50 p-4 dark:bg-zinc-900">
+            <div className="rounded-2xl border border-line bg-background p-4 sm:p-5">
               <dt className="text-sm font-medium text-zinc-600 dark:text-zinc-400">
                 Current monthly spend
               </dt>
@@ -470,7 +470,7 @@ export function WorkloadResults({
                 {USD_FORMATTER.format(report.totals.currentMonthlyCost)}
               </dd>
             </div>
-            <div className="rounded-lg bg-zinc-50 p-4 dark:bg-zinc-900">
+            <div className="rounded-2xl border border-line bg-background p-4 sm:p-5">
               <dt className="text-sm font-medium text-zinc-600 dark:text-zinc-400">
                 Projected optimized monthly spend
               </dt>
@@ -480,7 +480,7 @@ export function WorkloadResults({
                 )}
               </dd>
             </div>
-            <div className="rounded-lg bg-zinc-50 p-4 dark:bg-zinc-900">
+            <div className="rounded-2xl border border-line bg-background p-4 sm:p-5">
               <dt className="text-sm font-medium text-zinc-600 dark:text-zinc-400">
                 {report.totals.annualSavingsWithMeterline < 0
                   ? "Projected annual cost increase"
@@ -554,7 +554,7 @@ export function WorkloadResults({
                 <article
                   key={line.lineId}
                   aria-labelledby={lineHeadingId}
-                  className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+                  className="rounded-2xl border border-line bg-surface p-4 sm:p-5"
                 >
                   <h4
                     id={lineHeadingId}
@@ -568,7 +568,7 @@ export function WorkloadResults({
                   </p>
 
                   <dl className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-                    <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+                    <div className="rounded-xl bg-background p-3.5">
                       <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         Current model
                       </dt>
@@ -583,7 +583,7 @@ export function WorkloadResults({
                         {USD_FORMATTER.format(line.currentMonthlyCost)}/month
                       </dd>
                     </div>
-                    <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+                    <div className="rounded-xl bg-background p-3.5">
                       <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         Recommended change
                       </dt>
@@ -601,7 +601,7 @@ export function WorkloadResults({
                         /month projected
                       </dd>
                     </div>
-                    <div className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+                    <div className="rounded-xl bg-background p-3.5">
                       <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         {savingsLabel}
                       </dt>
@@ -632,7 +632,7 @@ export function WorkloadResults({
                         {line.topThreeOptions.map((option) => (
                           <li
                             key={option.modelId}
-                            className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+                            className="rounded-xl border border-line bg-background p-3.5"
                           >
                             <p className="font-medium text-zinc-950 dark:text-zinc-50">
                               {option.modelName}

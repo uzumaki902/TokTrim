@@ -43,8 +43,8 @@ function OpenGraphCard({
         flexDirection: "column",
         justifyContent: "space-between",
         padding: "64px 76px",
-        backgroundColor: "#0b1220",
-        color: "#f8fafc",
+        backgroundColor: "#f7f8fc",
+        color: "#171923",
         fontFamily: "Arial, Helvetica, sans-serif",
       }}
     >
@@ -59,7 +59,7 @@ function OpenGraphCard({
         />
         <div
           style={{
-            color: "#bae6fd",
+            color: "#2418e8",
             fontSize: "24px",
             fontWeight: 700,
             letterSpacing: "3px",
@@ -72,7 +72,7 @@ function OpenGraphCard({
       <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
         <div
           style={{
-            color: "#cbd5e1",
+            color: "#555968",
             fontSize: "30px",
             fontWeight: 500,
           }}
@@ -81,7 +81,7 @@ function OpenGraphCard({
         </div>
         <div
           style={{
-            color: isAvailable ? "#7dd3fc" : "#f8fafc",
+            color: isAvailable ? "#2418e8" : "#171923",
             fontSize: isAvailable ? "92px" : "78px",
             fontWeight: 700,
             letterSpacing: "-3px",
@@ -96,7 +96,7 @@ function OpenGraphCard({
               display: "flex",
               alignItems: "center",
               gap: "8px",
-              color: "#cbd5e1",
+              color: "#555968",
               fontSize: "26px",
               fontWeight: 500,
             }}
@@ -117,10 +117,10 @@ function OpenGraphCard({
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between" }}>
-        <div style={{ color: "#94a3b8", fontSize: "22px" }}>
+      <div style={{ color: "#6b7182", fontSize: "22px" }}>
           Deterministic estimates · toktrim
         </div>
-        <div style={{ color: "#7dd3fc", fontSize: "22px", fontWeight: 600 }}>
+      <div style={{ color: "#2418e8", fontSize: "22px", fontWeight: 600 }}>
           Calculate your own stack
         </div>
       </div>

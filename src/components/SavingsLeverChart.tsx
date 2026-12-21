@@ -38,7 +38,7 @@ export function SavingsLeverChart({ levers }: SavingsLeverChartProps) {
       aria-labelledby="lever-chart-heading"
       className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(16rem,0.8fr)]"
     >
-      <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-7">
         <h3
           id="lever-chart-heading"
           className="text-base font-semibold text-zinc-950 dark:text-zinc-50"
@@ -97,22 +97,22 @@ export function SavingsLeverChart({ levers }: SavingsLeverChartProps) {
 
       <aside
         aria-labelledby="meterline-lever-heading"
-        className="rounded-xl border border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-6 dark:border-violet-800 dark:bg-violet-950/40"
+        className="rounded-2xl border border-brand/25 bg-brand-soft p-5 shadow-sm sm:p-7"
       >
-        <p className="text-xs font-semibold uppercase tracking-wide text-violet-800 dark:text-violet-300">
+        <p className="text-xs font-semibold uppercase tracking-wide text-brand">
           Shown separately
         </p>
         <h3
           id="meterline-lever-heading"
-          className="mt-1 text-base font-semibold text-violet-950 dark:text-violet-100"
+          className="mt-1 text-base font-semibold text-foreground"
         >
           Meterline committed capacity
         </h3>
-        <p className="mt-3 text-2xl font-semibold tabular-nums text-violet-950 dark:text-violet-100">
+        <p className="mt-3 text-2xl font-semibold tabular-nums text-foreground">
           {USD_FORMATTER.format(levers.committedCapacity)}
           <span className="ml-1 text-sm font-medium">/month</span>
         </p>
-        <p className="mt-3 text-sm leading-6 text-violet-900 dark:text-violet-200">
+        <p className="mt-3 text-sm leading-6 text-zinc-700 dark:text-zinc-300">
           {levers.committedCapacity > 0
             ? "Assumed flat 20% off the remaining spend. "
             : "No committed-capacity savings are modeled for this report. "}

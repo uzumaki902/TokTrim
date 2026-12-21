@@ -431,19 +431,19 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
     return (
       <form onSubmit={handleSubmit} className="space-y-6" noValidate>
         {/* Top toolbar */}
-        <div className="flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={handleAddLine}
-              className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 dark:focus-visible:outline-zinc-100"
+              className="inline-flex min-h-10 items-center justify-center rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               Add line
             </button>
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center justify-center rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:outline-zinc-300"
+              className="inline-flex min-h-10 items-center justify-center rounded-full border border-line bg-surface px-4 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
               Reset to defaults
             </button>
@@ -513,7 +513,7 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
               <section
                 key={line.id}
                 aria-labelledby={`${baseId}-heading`}
-                className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-950"
+                className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-6"
               >
                 <div className="mb-4 flex flex-col gap-3 border-b border-zinc-100 pb-4 sm:flex-row sm:items-end sm:justify-between dark:border-zinc-800/80">
                   <div className="min-w-0 flex-1">
@@ -1118,13 +1118,13 @@ export const WorkloadForm = forwardRef<WorkloadFormHandle, WorkloadFormProps>(
         </div>
 
         {/* Submit bar */}
-        <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        <div className="flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-center sm:px-6">
+          <p className="text-xs leading-5 text-zinc-600 dark:text-zinc-400">
             Changes auto-save locally and sync to your shareable URL.
           </p>
           <button
             type="submit"
-            className="inline-flex items-center justify-center rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 dark:focus-visible:outline-emerald-400"
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             Calculate savings
           </button>
