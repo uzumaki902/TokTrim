@@ -20,61 +20,9 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-## Lead capture and API protections
+## Screenshots
 
-The results page's low-savings and higher-cost states let a user submit an email
-and optional company, role, and monthly-spend details to `POST /api/leads`.
-Lead requests are limited to 8 KB; field limits are 254 characters for email,
-120 for company name, 100 for role, 60 for monthly spend band, 100 for report
-ID, 120 for the annual-savings label, and 2,048 for a report URL. The URL must
-use HTTP or HTTPS and cannot contain credentials. Leads are inserted using the
-server-only `DATABASE_URL`; apply the SQL migration in
-`supabase/migrations/` before enabling capture.
-
-Each of `POST /api/leads` and `POST /api/intake` allows up to 10 requests per IP
-per 60-second window, with separate counters per route. Configure both Upstash
-REST variables (or both supported KV aliases) for a shared limiter. In
-development without Upstash, the limiter is in-memory. In production, lead
-capture fails closed with a server error if the shared limiter is unavailable.
-
-Plain-English intake accepts a trimmed description of 1–2,000 characters and
-reserves estimated Gemini spend against a hard $5 per UTC day cap. Once the cap
-is reached, `/api/intake` returns HTTP 429 and the UI falls back to manual
-workload entry without making another Gemini request. If the spend ledger is
-unavailable, intake returns HTTP 503 with the same manual fallback. The lead
-form returns HTTP 429 when rate-limited; if saving succeeds but Resend is
-unconfigured or delivery fails, it still returns HTTP 201 and reports that the
-email was not sent.
-
-Keep `DATABASE_URL` and `RESEND_API_KEY` server-side; never prefix them with
-`NEXT_PUBLIC_`. See `.env.example` for placeholders.
-
-## Shareable report snapshots
-
-`POST /api/reports` accepts 1–8 supported workload lines, recalculates the
-report with the deterministic cost engine, and stores an allowlisted snapshot
-in `public.report_snapshots`. A successful response includes a 32-character
-unguessable `slug`; `GET /api/reports/{slug}` retrieves that snapshot. Unknown
-slugs return 404, and database failures return a generic error without exposing
-database details. Apply the migration in `supabase/migrations/` to enable this
-storage.
-
-The public page is available at `/r/{slug}`. It sends `noindex, follow` page
-metadata so private workload estimates are not added to search results, while
-leaving crawler access enabled and providing Open Graph and X card metadata for
-social previews. Its dynamic 1200×630 Open Graph image uses only the saved
-savings totals and displays a generic fallback card when a snapshot is missing
-or unavailable. The public page links back to `/?ref=shared-report`; this
-attribution value is static and contains no user data. The results view can
-create a share link, copy it, or open a fixed-text X intent containing only
-that opaque link.
-
-Snapshots retain workload volumes, models, task and quality requirements,
-current and optimized spend, lever totals, per-line recommendations, and
-savings. The serializer only emits these explicitly selected fields; it omits
-email, company name, notes, IPs, and headers. Workload labels are user-entered,
-so do not put sensitive details in them. Database access remains server-side;
-the snapshot table is not directly readable by anonymous database roles.
+Screenshots of the live app are available in the [`screenshots/`](./screenshots/) folder.
 
 ## Decisions
 
