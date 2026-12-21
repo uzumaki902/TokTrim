@@ -1,3 +1,6 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
 import {
   ALREADY_EFFICIENT_THRESHOLD_MONTHLY,
   type CostEngineReport,
@@ -15,35 +18,252 @@ export interface WorkloadResultsProps {
   report: CostEngineReport | null;
 }
 
-function PriceDropSignupShell() {
+type LeadSubmissionState =
+  | { status: "idle" }
+  | { status: "submitting" }
+  | { status: "success"; emailSent: boolean; note?: string }
+  | {
+      status: "error";
+      kind: "validation" | "rate-limit" | "server";
+      message: string;
+    };
+
+function getAnnualSavingsLabel(report: CostEngineReport): string {
+  const annualSavings = report.totals.annualSavingsWithMeterline;
+  const amount = USD_FORMATTER.format(Math.abs(annualSavings));
+
+  if (annualSavings < 0) {
+    return `${amount} projected annual cost increase`;
+  }
+  return `${amount} estimated annual savings`;
+}
+
+function getReportUrl(): string | undefined {
+  const url = new URL(window.location.href);
+  url.hash = "";
+
+  return url.searchParams.has("w") && url.href.length <= 2048
+    ? url.href
+    : undefined;
+}
+
+function PriceDropSignupShell({ report }: { report: CostEngineReport }) {
+  const [email, setEmail] = useState("");
+  const [companyName, setCompanyName] = useState("");
+  const [role, setRole] = useState("");
+  const [monthlySpendBand, setMonthlySpendBand] = useState("");
+  const [submission, setSubmission] = useState<LeadSubmissionState>({
+    status: "idle",
+  });
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmission({ status: "submitting" });
+
+    const reportUrl = getReportUrl();
+    const payload = {
+      email: email.trim(),
+      companyName: companyName.trim() || undefined,
+      role: role.trim() || undefined,
+      monthlySpendBand: monthlySpendBand || undefined,
+      annualSavingsLabel: getAnnualSavingsLabel(report),
+      reportUrl,
+    };
+
+    try {
+      const response = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const responseBody: unknown = await response.json().catch(() => null);
+
+      if (
+        response.status === 201 &&
+        typeof responseBody === "object" &&
+        responseBody !== null &&
+        "ok" in responseBody &&
+        responseBody.ok === true &&
+        "emailSent" in responseBody &&
+        typeof responseBody.emailSent === "boolean"
+      ) {
+        setSubmission({
+          status: "success",
+          emailSent: responseBody.emailSent,
+          note:
+            "note" in responseBody && typeof responseBody.note === "string"
+              ? responseBody.note
+              : undefined,
+        });
+        return;
+      }
+
+      if (response.status === 400) {
+        setSubmission({
+          status: "error",
+          kind: "validation",
+          message:
+            typeof responseBody === "object" &&
+            responseBody !== null &&
+            "error" in responseBody &&
+            typeof responseBody.error === "string"
+              ? responseBody.error
+              : "Check your email and optional details, then try again.",
+        });
+        return;
+      }
+
+      if (response.status === 429) {
+        setSubmission({
+          status: "error",
+          kind: "rate-limit",
+          message: "Too many submissions. Please wait a minute and try again.",
+        });
+        return;
+      }
+
+      setSubmission({
+        status: "error",
+        kind: "server",
+        message: "We couldn’t save your details right now. Please try again.",
+      });
+    } catch {
+      setSubmission({
+        status: "error",
+        kind: "server",
+        message: "We couldn’t reach the server. Please try again.",
+      });
+    }
+  }
+
+  const isSubmitting = submission.status === "submitting";
+
   return (
     <details className="mt-4 rounded-lg border border-zinc-300 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
       <summary className="cursor-pointer font-semibold text-zinc-900 dark:text-zinc-100">
         Tell me when prices drop for my stack
       </summary>
       <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-        Price alerts are not connected yet. This preview does not collect or
-        send contact details.
+        Save your interest and receive this savings summary by email. Price-drop
+        alerts are not active yet. If a shareable workload link is included, its
+        values are visible in the URL and are not encrypted.
       </p>
-      <form className="mt-3 flex flex-col gap-2 sm:flex-row">
-        <label className="sr-only" htmlFor="price-drop-email">
-          Email address
-        </label>
-        <input
-          id="price-drop-email"
-          type="email"
-          disabled
-          placeholder="Email signup coming soon"
-          className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-zinc-100 px-3 py-2 text-sm text-zinc-500 disabled:cursor-not-allowed dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400"
-        />
-        <button
-          type="button"
-          disabled
-          className="rounded-lg bg-zinc-300 px-4 py-2 text-sm font-medium text-zinc-600 disabled:cursor-not-allowed dark:bg-zinc-700 dark:text-zinc-300"
+      <form className="mt-3 space-y-3" onSubmit={handleSubmit}>
+        <fieldset
+          disabled={isSubmitting}
+          className="grid gap-3 sm:grid-cols-2"
         >
-          Notify me when available
-        </button>
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="price-drop-email"
+              className="mb-1 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+            >
+              Email <span aria-hidden="true">*</span>
+            </label>
+            <input
+              id="price-drop-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              maxLength={254}
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="price-drop-company"
+              className="mb-1 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+            >
+              Company (optional)
+            </label>
+            <input
+              id="price-drop-company"
+              name="companyName"
+              autoComplete="organization"
+              maxLength={120}
+              value={companyName}
+              onChange={(event) => setCompanyName(event.target.value)}
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="price-drop-role"
+              className="mb-1 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+            >
+              Role (optional)
+            </label>
+            <input
+              id="price-drop-role"
+              name="role"
+              autoComplete="organization-title"
+              maxLength={100}
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="price-drop-spend"
+              className="mb-1 block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+            >
+              Monthly LLM spend (optional)
+            </label>
+            <select
+              id="price-drop-spend"
+              name="monthlySpendBand"
+              value={monthlySpendBand}
+              onChange={(event) => setMonthlySpendBand(event.target.value)}
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            >
+              <option value="">Choose a range</option>
+              <option value="Under $1,000/month">Under $1,000/month</option>
+              <option value="$1,000-$5,000/month">$1,000-$5,000/month</option>
+              <option value="$5,000-$20,000/month">$5,000-$20,000/month</option>
+              <option value="Over $20,000/month">Over $20,000/month</option>
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="inline-flex items-center justify-center rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-wait disabled:opacity-60 dark:bg-sky-600 dark:hover:bg-sky-500"
+            >
+              {isSubmitting ? "Saving..." : "Save my details"}
+            </button>
+          </div>
+        </fieldset>
       </form>
+
+      {submission.status === "submitting" ? (
+        <p role="status" className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+          Saving your details...
+        </p>
+      ) : null}
+      {submission.status === "success" ? (
+        <p role="status" className="mt-3 text-sm text-emerald-800 dark:text-emerald-300">
+          {submission.emailSent
+            ? "Your details are saved. The savings summary was sent by email."
+            : submission.note ??
+              "Your details are saved, but the summary email could not be sent."}
+        </p>
+      ) : null}
+      {submission.status === "error" ? (
+        <p
+          role="alert"
+          className={`mt-3 text-sm ${
+            submission.kind === "validation"
+              ? "text-amber-800 dark:text-amber-300"
+              : "text-rose-800 dark:text-rose-300"
+          }`}
+        >
+          {submission.message}
+        </p>
+      ) : null}
     </details>
   );
 }
@@ -281,7 +501,7 @@ export function WorkloadResults({ report }: WorkloadResultsProps) {
                 monthly cost. TokTrim is not presenting that increase as
                 savings.
               </p>
-              <PriceDropSignupShell />
+              <PriceDropSignupShell report={report} />
             </aside>
           ) : report.status === "already-efficient" ||
             report.totals.monthlySavingsWithMeterline <
@@ -295,7 +515,7 @@ export function WorkloadResults({ report }: WorkloadResultsProps) {
                 {USD_FORMATTER.format(ALREADY_EFFICIENT_THRESHOLD_MONTHLY)}
                 /month. No larger savings are claimed.
               </p>
-              <PriceDropSignupShell />
+              <PriceDropSignupShell report={report} />
             </aside>
           ) : null}
         </>

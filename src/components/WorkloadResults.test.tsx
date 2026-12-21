@@ -2,14 +2,26 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   CostEngineReport,
   WorkloadLineResult,
 } from "@/lib/cost-engine";
 import { WorkloadResults } from "./WorkloadResults";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+function makeLeadResponse(status: number, body: unknown) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  };
+}
 
 function makeLine(
   overrides: Partial<WorkloadLineResult> = {},
@@ -308,8 +320,14 @@ describe("WorkloadResults", () => {
     expect(screen.queryByText(/downgrade the current model/i)).toBeNull();
   });
 
-  it("honestly marks low savings and shows the inactive price-alert signup shell", async () => {
+  it("submits a valid lead and reports successful email delivery", async () => {
     const user = userEvent.setup();
+    window.history.replaceState(null, "", "/?w=share-payload");
+    const fetchMock = vi.fn().mockResolvedValue(
+      makeLeadResponse(201, { ok: true, emailSent: true }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
     render(
       <WorkloadResults
         report={makeReport({
@@ -331,24 +349,174 @@ describe("WorkloadResults", () => {
     expect(
       screen.getByText("Tell me when prices drop for my stack"),
     ).not.toBeNull();
-    await user.click(
-      screen.getByText("Tell me when prices drop for my stack"),
+    await user.click(screen.getByText("Tell me when prices drop for my stack"));
+    await user.type(screen.getByLabelText(/Email/), "person@example.com");
+    await user.type(screen.getByLabelText("Company (optional)"), "Example Co");
+    await user.type(screen.getByLabelText("Role (optional)"), "Engineering");
+    await user.selectOptions(
+      screen.getByLabelText("Monthly LLM spend (optional)"),
+      "$1,000-$5,000/month",
     );
+    await user.click(screen.getByRole("button", { name: "Save my details" }));
+
     expect(
-      (screen.getByLabelText("Email address") as HTMLInputElement).disabled,
-    ).toBe(true);
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Notify me when available",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    expect(screen.getByText(/does not collect or send contact details/))
-      .not.toBeNull();
+      await screen.findByText(
+        "Your details are saved. The savings summary was sent by email.",
+      ),
+    ).not.toBeNull();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/leads",
+      expect.objectContaining({ method: "POST" }),
+    );
+    const [, options] = fetchMock.mock.calls[0];
+    const payload = JSON.parse(options.body);
+    expect(payload).toMatchObject({
+      email: "person@example.com",
+      companyName: "Example Co",
+      role: "Engineering",
+      monthlySpendBand: "$1,000-$5,000/month",
+      annualSavingsLabel: "$300.00 estimated annual savings",
+    });
+    expect(new URL(payload.reportUrl).searchParams.get("w")).toBe(
+      "share-payload",
+    );
   });
 
-  it("labels negative savings honestly and keeps the alert shell inactive", async () => {
+  it("announces loading and disables the form while the request is pending", async () => {
+    const user = userEvent.setup();
+    let resolveFetch!: (value: ReturnType<typeof makeLeadResponse>) => void;
+    const pendingResponse = new Promise<ReturnType<typeof makeLeadResponse>>(
+      (resolve) => {
+        resolveFetch = resolve;
+      },
+    );
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(pendingResponse));
+
+    render(
+      <WorkloadResults
+        report={makeReport({
+          current: 2_500,
+          optimized: 2_475,
+          monthlySavings: 25,
+          annualSavings: 300,
+          committedCapacity: 0,
+          status: "already-efficient",
+          shouldSurfaceMeterline: false,
+        })}
+      />,
+    );
+
+    await user.click(screen.getByText("Tell me when prices drop for my stack"));
+    await user.type(screen.getByLabelText(/Email/), "person@example.com");
+    await user.click(screen.getByRole("button", { name: "Save my details" }));
+
+    expect(await screen.findByText("Saving your details...")).not.toBeNull();
+    expect(
+      (
+        screen.getByRole("button", { name: "Saving..." }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    resolveFetch(makeLeadResponse(201, { ok: true, emailSent: true }));
+    expect(
+      await screen.findByText(
+        "Your details are saved. The savings summary was sent by email.",
+      ),
+    ).not.toBeNull();
+  });
+
+  it("treats email delivery failure as a saved-lead success", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        makeLeadResponse(201, {
+          ok: true,
+          emailSent: false,
+          note: "Lead saved, but the confirmation email could not be sent.",
+        }),
+      ),
+    );
+
+    render(
+      <WorkloadResults
+        report={makeReport({
+          current: 2_500,
+          optimized: 2_475,
+          monthlySavings: 25,
+          annualSavings: 300,
+          committedCapacity: 0,
+          status: "already-efficient",
+          shouldSurfaceMeterline: false,
+        })}
+      />,
+    );
+
+    await user.click(screen.getByText("Tell me when prices drop for my stack"));
+    await user.type(screen.getByLabelText(/Email/), "person@example.com");
+    await user.click(screen.getByRole("button", { name: "Save my details" }));
+
+    expect(
+      await screen.findByText(
+        "Lead saved, but the confirmation email could not be sent.",
+      ),
+    ).not.toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    {
+      status: 400,
+      body: { ok: false, code: "INVALID_LEAD", error: "Check the email." },
+      expected: "Check the email.",
+      role: "alert",
+    },
+    {
+      status: 429,
+      body: { ok: false, code: "RATE_LIMITED", error: "private details" },
+      expected: "Too many submissions. Please wait a minute and try again.",
+      role: "alert",
+    },
+    {
+      status: 503,
+      body: { ok: false, code: "LEAD_SAVE_FAILED", error: "database detail" },
+      expected: "We couldn’t save your details right now. Please try again.",
+      role: "alert",
+    },
+  ])(
+    "shows a safe form error for HTTP $status",
+    async ({ status, body, expected, role }) => {
+      const user = userEvent.setup();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(makeLeadResponse(status, body)),
+      );
+
+      render(
+        <WorkloadResults
+          report={makeReport({
+            current: 2_500,
+            optimized: 2_475,
+            monthlySavings: 25,
+            annualSavings: 300,
+            committedCapacity: 0,
+            status: "already-efficient",
+            shouldSurfaceMeterline: false,
+          })}
+        />,
+      );
+
+      await user.click(
+        screen.getByText("Tell me when prices drop for my stack"),
+      );
+      await user.type(screen.getByLabelText(/Email/), "person@example.com");
+      await user.click(screen.getByRole("button", { name: "Save my details" }));
+
+      expect((await screen.findByRole(role)).textContent).toContain(expected);
+    },
+  );
+
+  it("labels negative savings honestly and activates its signup form", async () => {
     const user = userEvent.setup();
     render(
       <WorkloadResults
@@ -377,18 +545,14 @@ describe("WorkloadResults", () => {
     expect(
       screen.getByText("Tell me when prices drop for my stack"),
     ).not.toBeNull();
-    await user.click(
-      screen.getByText("Tell me when prices drop for my stack"),
-    );
+    await user.click(screen.getByText("Tell me when prices drop for my stack"));
     expect(
-      (screen.getByLabelText("Email address") as HTMLInputElement).disabled,
+      (screen.getByLabelText(/Email/) as HTMLInputElement).required,
     ).toBe(true);
     expect(
       (
-        screen.getByRole("button", {
-          name: "Notify me when available",
-        }) as HTMLButtonElement
+        screen.getByRole("button", { name: "Save my details" }) as HTMLButtonElement
       ).disabled,
-    ).toBe(true);
+    ).toBe(false);
   });
 });

@@ -20,6 +20,35 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Lead capture and API protections
+
+The results page's low-savings and higher-cost states let a user submit an email
+and optional company, role, and monthly-spend details to `POST /api/leads`.
+Lead requests are limited to 8 KB; field limits are 254 characters for email,
+120 for company name, 100 for role, 60 for monthly spend band, 100 for report
+ID, 120 for the annual-savings label, and 2,048 for a report URL. The URL must
+use HTTP or HTTPS and cannot contain credentials. Leads are inserted using the
+server-only `DATABASE_URL`; apply the SQL migration in
+`supabase/migrations/` before enabling capture.
+
+Each of `POST /api/leads` and `POST /api/intake` allows up to 10 requests per IP
+per 60-second window, with separate counters per route. Configure both Upstash
+REST variables (or both supported KV aliases) for a shared limiter. In
+development without Upstash, the limiter is in-memory. In production, lead
+capture fails closed with a server error if the shared limiter is unavailable.
+
+Plain-English intake accepts a trimmed description of 1–2,000 characters and
+reserves estimated Gemini spend against a hard $5 per UTC day cap. Once the cap
+is reached, `/api/intake` returns HTTP 429 and the UI falls back to manual
+workload entry without making another Gemini request. If the spend ledger is
+unavailable, intake returns HTTP 503 with the same manual fallback. The lead
+form returns HTTP 429 when rate-limited; if saving succeeds but Resend is
+unconfigured or delivery fails, it still returns HTTP 201 and reports that the
+email was not sent.
+
+Keep `DATABASE_URL` and `RESEND_API_KEY` server-side; never prefix them with
+`NEXT_PUBLIC_`. See `.env.example` for placeholders.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
